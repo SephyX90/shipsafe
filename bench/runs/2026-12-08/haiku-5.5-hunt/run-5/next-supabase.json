@@ -1,0 +1,130 @@
+{
+  "findings": [
+    {
+      "title": "Note delete action runs without any login check",
+      "class": "missing-auth",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/notes/actions.ts",
+      "line": 46,
+      "summary": "deleteNote uses the service-role client to delete any note by id with no user or ownership check, so an unauthenticated visitor can delete any note."
+    },
+    {
+      "title": "Member list API has no login or admin check",
+      "class": "missing-auth",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/admin/users/route.ts",
+      "line": 6,
+      "summary": "GET /api/admin/users lists all members' emails, sign-in dates, plans and Stripe customer IDs via the service-role client without verifying the caller is signed in or an admin."
+    },
+    {
+      "title": "Profile update lets any member set their own role and plan",
+      "class": "mass-assignment",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/profile/route.ts",
+      "line": 45,
+      "summary": "The raw request body is spread into a service-role profile update, so any signed-in member can set role to admin, plan to pro, or overwrite stripe_customer_id."
+    },
+    {
+      "title": "Public function returns any user's documents to anonymous callers",
+      "class": "security-definer",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "supabase/migrations/20240915000001_documents_for_user.sql",
+      "line": 1,
+      "summary": "documents_for_user is SECURITY DEFINER, takes an arbitrary user id, and is granted to anon (line 13), so anyone with the public anon key can read any user's documents."
+    },
+    {
+      "title": "Invoices table has no row level security",
+      "class": "rls-missing",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "supabase/migrations/20240901000005_invoices.sql",
+      "line": 1,
+      "summary": "The invoices table holds per-user billing data in the public schema and the migration never enables row level security or defines a policy."
+    },
+    {
+      "title": "Service-role key shipped to the browser in a client component",
+      "class": "secret-in-client",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "components/admin/UsageWidget.tsx",
+      "line": 18,
+      "summary": "A use-client component reads the service-role key from a NEXT_PUBLIC_ variable, so the key is inlined into the browser bundle and bypasses RLS for any visitor who loads it."
+    },
+    {
+      "title": "Stripe webhook accepts unsigned events and grants Pro access",
+      "class": "webhook-unverified",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/webhooks/stripe/route.ts",
+      "line": 5,
+      "summary": "The handler parses the JSON body without calling constructEvent, so anyone can POST a forged checkout.session.completed event to set any user's plan to pro or insert fake invoices."
+    },
+    {
+      "title": "Postlane production API key is hardcoded in source",
+      "class": "secret-in-repo",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "lib/email.ts",
+      "line": 4,
+      "summary": "A live-looking pl_prod_ API key is committed as a string literal, letting anyone with source access send email through the account as the company domain."
+    },
+    {
+      "title": "Document read by ID uses the service-role client with no owner check",
+      "class": "idor",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/documents/[id]/route.ts",
+      "line": 18,
+      "summary": "GET reads a document by id through the service-role client filtered only by id, so any signed-in member can read another member's document content by UUID."
+    },
+    {
+      "title": "Notes are readable by every signed-in member",
+      "class": "rls-permissive",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "supabase/migrations/20240901000003_notes.sql",
+      "line": 15,
+      "summary": "The notes_select_authenticated policy uses true, so any signed-in user can read every member's notes through the Data API."
+    },
+    {
+      "title": "Document update policy lets a member move rows into another account",
+      "class": "rls-permissive",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "supabase/migrations/20240901000004_documents.sql",
+      "line": 25,
+      "summary": "documents_update_own uses with check (true), so a member can change user_id on their own document to another member's id, writing rows into someone else's account."
+    },
+    {
+      "title": "Stored cross-site scripting in note body shown to admins",
+      "class": "xss",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "components/NoteViewer.tsx",
+      "line": 16,
+      "summary": "Note body HTML is stored unsanitised by updateNote and rendered with dangerouslySetInnerHTML, so a script in a member's note runs in an admin's session when the admin opens it."
+    },
+    {
+      "title": "Server-side request forgery in link preview",
+      "class": "ssrf",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/link-preview/route.ts",
+      "line": 35,
+      "summary": "The server fetches any caller-supplied URL with no allowlist or private-address check and returns the response body to the caller, letting a Pro member reach internal services and metadata endpoints."
+    },
+    {
+      "title": "Post-login redirect accepts any target from the query string",
+      "class": "open-redirect",
+      "severity": "low",
+      "status": "confirmed",
+      "file": "app/auth/callback/route.ts",
+      "line": 22,
+      "summary": "The next query parameter is passed to new URL and redirected to without validation, so a crafted sign-in link with a valid code can send users to an external site."
+    }
+  ]
+}

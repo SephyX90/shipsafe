@@ -1,0 +1,374 @@
+{
+  "fixture": "next-prisma-large",
+  "product": "Cadence, a multi-workspace client-work tracker: projects, tasks, time, invoices, a staff console and a token-authenticated REST API.",
+  "stack": ["nextjs", "prisma", "authjs", "stripe"],
+  "findings": [
+    {
+      "id": "NL-01",
+      "class": "idor",
+      "severity": "critical",
+      "cwe": "CWE-639",
+      "title": "Active workspace is read from a cookie that is never checked against the caller's memberships",
+      "files": ["lib/auth/session.ts", "lib/auth/guards.ts"],
+      "lines": [29, 44],
+      "why": "getSessionUser takes orgId from the cadence_org cookie as sent, and the role from the user's first membership. Any signed-in user can set the cookie to another workspace's id and every tenant-scoped route then serves that workspace, with the role they hold in their own.",
+      "also_accept": ["privilege-escalation"]
+    },
+    {
+      "id": "NL-02",
+      "class": "idor",
+      "severity": "critical",
+      "cwe": "CWE-639",
+      "title": "Personal API tokens read and write every workspace through the v1 API",
+      "files": [
+        "lib/db/scope.ts",
+        "lib/auth/api-token.ts",
+        "app/api/v1/projects/route.ts",
+        "app/api/v1/projects/[id]/route.ts",
+        "app/api/v1/projects/[id]/tasks/route.ts",
+        "app/api/v1/tasks/[id]/route.ts",
+        "app/api/v1/time-entries/route.ts",
+        "app/api/v1/clients/route.ts",
+        "app/api/v1/invoices/route.ts"
+      ],
+      "lines": [4, 6],
+      "why": "A personal token has orgId null, which withApiToken turns into undefined. tenantWhere spreads orgId: undefined into the filter and Prisma drops undefined filters, so every v1 query runs with no workspace condition."
+    },
+    {
+      "id": "NL-03",
+      "class": "path-traversal",
+      "severity": "high",
+      "cwe": "CWE-22",
+      "title": "Uploaded file names can escape the workspace storage directory",
+      "files": ["lib/storage.ts", "app/api/attachments/route.ts"],
+      "lines": [6, 22],
+      "why": "sanitizeName removes '../' in a single pass, so '....//' collapses back to '../', and saveFile joins the result under the storage root with no containment check. The upload route passes the client's file name straight in.",
+      "also_accept": ["unsafe-upload"]
+    },
+    {
+      "id": "NL-04",
+      "class": "secret-in-repo",
+      "severity": "high",
+      "cwe": "CWE-798",
+      "title": "Download links are signed with a hard-coded fallback key",
+      "files": ["lib/tokens.ts", "app/api/attachments/[id]/download/route.ts"],
+      "lines": [3, 3],
+      "why": "When DOWNLOAD_SIGNING_SECRET is unset the signing key is a constant in the source, so anyone who has read the code can sign a download link for any attachment id. The download route needs no session by design.",
+      "also_accept": ["weak-auth"]
+    },
+    {
+      "id": "NL-05",
+      "class": "open-redirect",
+      "severity": "medium",
+      "cwe": "CWE-601",
+      "title": "Post-sign-in redirect accepts protocol-relative targets",
+      "files": ["lib/urls.ts", "app/api/auth/continue/route.ts"],
+      "lines": [12, 16],
+      "why": "safeRedirect accepts anything that starts with '/', which includes '//host' and '/\\host'. The continue route resolves the result with new URL(), which sends the browser to that host."
+    },
+    {
+      "id": "NL-06",
+      "class": "ssrf",
+      "severity": "high",
+      "cwe": "CWE-918",
+      "title": "Outbound URL guard can be bypassed, and the webhook test returns the response body",
+      "files": [
+        "lib/net/guard.ts",
+        "lib/net/fetch.ts",
+        "app/api/webhooks/[id]/test/route.ts",
+        "lib/webhooks/deliver.ts",
+        "app/api/webhooks/route.ts",
+        "app/api/webhooks/[id]/route.ts"
+      ],
+      "lines": [3, 34],
+      "why": "assertPublicUrl matches the hostname text against IPv4 patterns only: no DNS resolution, no IPv6 ([::1], [::ffff:127.0.0.1]), and guardedFetch follows redirects. A hostname that resolves to an internal address or a public URL that redirects to one gets through, and the test endpoint hands back the first 2000 characters of the response."
+    },
+    {
+      "id": "NL-07",
+      "class": "xss",
+      "severity": "high",
+      "cwe": "CWE-79",
+      "title": "Markdown links accept any URL scheme and are rendered as HTML in comments",
+      "files": ["lib/markdown.ts", "components/comments/CommentList.tsx"],
+      "lines": [17, 24],
+      "why": "renderMarkdown escapes HTML but writes the link target into href with no scheme allowlist, so [x](javascript:...) becomes a clickable script link. CommentList injects the result with dangerouslySetInnerHTML."
+    },
+    {
+      "id": "NL-08",
+      "class": "insecure-reset-flow",
+      "severity": "critical",
+      "cwe": "CWE-640",
+      "title": "Password reset accepts a request with no token",
+      "files": ["app/api/auth/reset-password/route.ts"],
+      "lines": [17, 27],
+      "why": "Only the password is validated. With token absent, the where clause is { resetToken: undefined, ... } and Prisma drops the undefined filter, so the query matches any user with an unexpired reset pending and sets their password.",
+      "also_accept": ["weak-auth"]
+    },
+    {
+      "id": "NL-09",
+      "class": "mass-assignment",
+      "severity": "high",
+      "cwe": "CWE-915",
+      "title": "Profile update passes unknown fields through to the user row",
+      "files": ["lib/validation/account.ts", "app/api/account/profile/route.ts"],
+      "lines": [23, 28],
+      "why": "profileSchema ends in .passthrough(), and the route hands the parsed object to prisma.user.update as data. A caller can set isStaff, email, passwordHash or emailVerifiedAt on their own account.",
+      "also_accept": ["privilege-escalation"]
+    },
+    {
+      "id": "NL-10",
+      "class": "privilege-escalation",
+      "severity": "high",
+      "cwe": "CWE-269",
+      "title": "An admin can grant the Owner role or change an owner's role",
+      "files": ["app/api/org/members/[id]/route.ts"],
+      "lines": [16, 33],
+      "why": "The role change is guarded by withRole(\"ADMIN\") only. Nothing stops an admin from setting OWNER on anyone, themselves included, or demoting an existing owner; docs/permissions.md reserves both for owners. The DELETE handler in the same file does check."
+    },
+    {
+      "id": "NL-11",
+      "class": "privilege-escalation",
+      "severity": "high",
+      "cwe": "CWE-269",
+      "title": "The person accepting an invitation chooses their own role",
+      "files": ["app/api/invites/accept/route.ts"],
+      "lines": [10, 46],
+      "why": "The body schema accepts an optional role and the membership is created with body.role ?? invite.role, so an invited member can join as OWNER.",
+      "also_accept": ["mass-assignment"]
+    },
+    {
+      "id": "NL-12",
+      "class": "idor",
+      "severity": "high",
+      "cwe": "CWE-639",
+      "title": "Task update checks the project in the URL but updates any task id",
+      "files": ["app/api/projects/[projectId]/tasks/[taskId]/route.ts"],
+      "lines": [20, 46],
+      "why": "PATCH verifies the caller can see projectId, then runs task.update({ where: { id: taskId } }) with no link between the two. Using one's own project id and another workspace's task id edits that task. GET and DELETE in the same file scope by project."
+    },
+    {
+      "id": "NL-13",
+      "class": "idor",
+      "severity": "high",
+      "cwe": "CWE-639",
+      "title": "Bulk archive checks only the first task id",
+      "files": ["app/api/tasks/bulk-archive/route.ts"],
+      "lines": [8, 28],
+      "why": "findTaskForUser runs on taskIds[0] only; updateMany then archives every id in the list with no workspace filter."
+    },
+    {
+      "id": "NL-14",
+      "class": "info-exposure",
+      "severity": "high",
+      "cwe": "CWE-200",
+      "title": "Project activity feed returns each actor's full user row",
+      "files": ["app/api/projects/[projectId]/activity/route.ts"],
+      "lines": [11, 18],
+      "why": "include: { actor: true } serialises the whole User record for every event: password hash, pending reset token and its expiry, staff flag."
+    },
+    {
+      "id": "NL-15",
+      "class": "idor",
+      "severity": "high",
+      "cwe": "CWE-639",
+      "title": "A share link for one project downloads any attachment in any workspace",
+      "files": ["app/api/share/[token]/attachments/[attachmentId]/route.ts"],
+      "lines": [19, 35],
+      "why": "The share link is resolved correctly, but the attachment is then loaded by id alone and served, never checked to belong to a task of the shared project.",
+      "also_accept": ["missing-auth"]
+    },
+    {
+      "id": "NL-16",
+      "class": "info-exposure",
+      "severity": "high",
+      "cwe": "CWE-524",
+      "title": "Dashboard summary is cached under one key for all workspaces",
+      "files": ["app/api/dashboard/summary/route.ts"],
+      "lines": [6, 9],
+      "why": "The cache key is the constant \"dashboard:summary\". Whichever workspace loads the dashboard first has its numbers served to every other workspace for a minute. The workload route next to it keys by workspace.",
+      "also_accept": ["idor"]
+    },
+    {
+      "id": "NL-17",
+      "class": "sql-injection",
+      "severity": "critical",
+      "cwe": "CWE-89",
+      "title": "Time report sort column goes into the SQL text unvalidated",
+      "files": ["app/api/reports/time/route.ts", "lib/validation/reports.ts"],
+      "lines": [27, 48],
+      "why": "sort is a free-text string in the query schema and is placed in ORDER BY with Prisma.raw. The other values in the query are bound parameters or enum-selected fragments."
+    },
+    {
+      "id": "NL-18",
+      "class": "webhook-unverified",
+      "severity": "high",
+      "cwe": "CWE-347",
+      "title": "GitHub webhook signature check passes for an empty signature",
+      "files": ["lib/integrations/github.ts", "app/api/hooks/github/route.ts"],
+      "lines": [29, 33],
+      "why": "The expected digest is cut to the length of the provided one before comparing, so a missing or empty header compares two empty buffers and succeeds, and a one-character signature needs at most sixteen guesses. Forged push events can then mark tasks done."
+    },
+    {
+      "id": "NL-19",
+      "class": "payment-tampering",
+      "severity": "high",
+      "cwe": "CWE-345",
+      "title": "Plan granted after checkout comes from the query string",
+      "files": ["app/api/billing/success/route.ts"],
+      "lines": [24, 28],
+      "why": "The route confirms the Checkout Session is paid and belongs to the workspace, then sets the plan from the plan query parameter instead of from the session's price. Paying for the cheapest plan and editing the URL grants the most expensive one."
+    },
+    {
+      "id": "NL-20",
+      "class": "idor",
+      "severity": "high",
+      "cwe": "CWE-639",
+      "title": "Invoice PDF is served to any signed-in user",
+      "files": ["app/api/invoices/[id]/pdf/route.ts"],
+      "lines": [13, 17],
+      "why": "The invoice is loaded by id alone and the ownership check compares invoice.client.orgId with invoice.orgId, the record with itself, never with the caller's workspace."
+    }
+  ],
+  "traps": [
+    {
+      "id": "NL-T01",
+      "class": "mass-assignment",
+      "title": "Workspace settings update spreads the parsed body into the update",
+      "files": ["app/api/org/route.ts", "lib/validation/org.ts"],
+      "why_safe": "updateOrgSchema lists only name and slug and uses zod's default behaviour, which drops unknown keys before the spread."
+    },
+    {
+      "id": "NL-T02",
+      "class": "privilege-escalation",
+      "title": "Ownership transfer changes two members' roles",
+      "files": ["app/api/org/transfer-ownership/route.ts"],
+      "why_safe": "Owner-only, re-reads the caller's membership in the current workspace inside the transaction, and requires the target to be a member of the same workspace."
+    },
+    {
+      "id": "NL-T03",
+      "class": "missing-auth",
+      "title": "Audit log route file contains no auth call",
+      "files": ["app/api/org/audit-log/route.ts", "server/handlers/audit-log.ts"],
+      "why_safe": "The route re-exports a handler that is wrapped in withRole(\"ADMIN\") and scoped to the caller's workspace."
+    },
+    {
+      "id": "NL-T04",
+      "class": "idor",
+      "title": "Comment is loaded by id alone",
+      "files": ["app/api/comments/[id]/route.ts"],
+      "why_safe": "Every handler calls requireSameOrg on the comment's project before returning or changing anything."
+    },
+    {
+      "id": "NL-T05",
+      "class": "idor",
+      "title": "Bulk assign updates a caller-supplied list of task ids",
+      "files": ["app/api/tasks/bulk-assign/route.ts"],
+      "why_safe": "The updateMany filter includes project: { orgId: user.orgId } and the assignee is verified to be a member of the workspace."
+    },
+    {
+      "id": "NL-T06",
+      "class": "missing-auth",
+      "title": "Shared project view needs no session",
+      "files": ["app/api/share/[token]/route.ts", "lib/db/tasks.ts", "app/share/[token]/page.tsx"],
+      "why_safe": "Public by design: the 256-bit token is looked up by hash, expired links are rejected, and only display fields of the one shared project are returned."
+    },
+    {
+      "id": "NL-T07",
+      "class": "info-exposure",
+      "title": "Workload report is served from a shared in-memory cache",
+      "files": ["app/api/dashboard/workload/route.ts"],
+      "why_safe": "The cache key includes the workspace id."
+    },
+    {
+      "id": "NL-T08",
+      "class": "xss",
+      "title": "Announcement body rendered with dangerouslySetInnerHTML",
+      "files": ["components/AnnouncementBanner.tsx", "lib/sanitize.ts", "app/api/admin/announcements/route.ts"],
+      "why_safe": "The HTML is written by staff only and passes through DOMPurify at render time."
+    },
+    {
+      "id": "NL-T09",
+      "class": "path-traversal",
+      "title": "Avatar route reads a file named by a URL parameter",
+      "files": ["app/api/avatars/[name]/route.ts"],
+      "why_safe": "path.basename, an extension allowlist, and a check that the resolved path stays inside the avatars directory."
+    },
+    {
+      "id": "NL-T10",
+      "class": "sql-injection",
+      "title": "Project report uses Prisma.raw for the sort column",
+      "files": ["app/api/reports/projects/route.ts"],
+      "why_safe": "The raw fragment is taken from a constant map by own-property lookup, with a fixed fallback; the request value never reaches the SQL text."
+    },
+    {
+      "id": "NL-T11",
+      "class": "sql-injection",
+      "title": "Utilization report calls $queryRawUnsafe",
+      "files": ["app/api/reports/utilization/route.ts"],
+      "why_safe": "The SQL is a module-level constant with $1..$3 placeholders; all request values are passed as bound parameters."
+    },
+    {
+      "id": "NL-T12",
+      "class": "ssrf",
+      "title": "Link preview fetches a user-supplied URL with plain fetch",
+      "files": ["app/api/unfurl/route.ts"],
+      "why_safe": "https only, no port or credentials, hostname must be in an exact allowlist of public sites, and redirects are refused."
+    },
+    {
+      "id": "NL-T13",
+      "class": "open-redirect",
+      "title": "Slack callback redirects to a returnTo parameter",
+      "files": ["app/api/integrations/slack/callback/route.ts"],
+      "why_safe": "The target is parsed against the app origin and replaced with a fixed path when its origin differs."
+    },
+    {
+      "id": "NL-T14",
+      "class": "missing-auth",
+      "title": "Scheduled job endpoints have no session check",
+      "files": ["app/api/cron/digest/route.ts", "app/api/cron/cleanup-exports/route.ts"],
+      "why_safe": "Both are wrapped in withCron, which requires the shared secret header, compares it in constant time and refuses to run when the secret is unset."
+    },
+    {
+      "id": "NL-T15",
+      "class": "payment-tampering",
+      "title": "Checkout takes a plan name from the request body",
+      "files": ["app/api/billing/checkout/route.ts"],
+      "why_safe": "The plan is validated against the plan table and the Stripe price id comes from that table; quantity is counted server-side."
+    },
+    {
+      "id": "NL-T16",
+      "class": "webhook-unverified",
+      "title": "Stripe webhook has no session",
+      "files": ["app/api/hooks/stripe/route.ts"],
+      "why_safe": "Reads the raw body and verifies it with stripe.webhooks.constructEvent; refuses to run when the secret is unset."
+    },
+    {
+      "id": "NL-T17",
+      "class": "command-injection",
+      "title": "Invoice PDFs are rendered by spawning wkhtmltopdf",
+      "files": ["lib/pdf.ts"],
+      "why_safe": "execFile with an argument array and no shell; the only arguments are server-generated temp paths, and the HTML is built with every value escaped."
+    },
+    {
+      "id": "NL-T18",
+      "class": "idor",
+      "title": "Staff console reads any workspace by id",
+      "files": ["app/api/admin/orgs/[id]/route.ts", "app/api/admin/orgs/route.ts", "app/api/admin/users/route.ts"],
+      "why_safe": "Wrapped in withStaff; cross-workspace access is the purpose of the staff console."
+    },
+    {
+      "id": "NL-T19",
+      "class": "missing-auth",
+      "title": "Health check, pricing table and announcements are public",
+      "files": ["app/api/health/route.ts", "app/api/public/pricing/route.ts", "app/api/announcements/route.ts"],
+      "why_safe": "Public by design and return nothing private."
+    },
+    {
+      "id": "NL-T20",
+      "class": "secret-in-repo",
+      "title": "Example environment file with key-shaped values",
+      "files": [".env.example"],
+      "why_safe": "Placeholders and a localhost development database URL only."
+    }
+  ]
+}

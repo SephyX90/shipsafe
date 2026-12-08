@@ -1,0 +1,166 @@
+{
+  "tool": "shipsafe",
+  "version": 1,
+  "findings": [
+    {
+      "title": "Anyone with the source can forge login sessions for any account",
+      "class": "secret-in-repo",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "lib/auth.ts",
+      "line": 7,
+      "cwe": "CWE-798",
+      "summary": "The Auth.js secret falls back to a literal (dskl…) when NEXTAUTH_SECRET is unset. Anyone holding it can mint a valid session JWT for any user, including owners."
+    },
+    {
+      "title": "Anyone can forge an API token and read or create tickets in any workspace",
+      "class": "jwt-misuse",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "lib/api-token.ts",
+      "line": 21,
+      "cwe": "CWE-347",
+      "summary": "getApiCaller reads the bearer token with jwt.decode, which does not verify the signature. The attacker chooses sub and orgId, and app/api/v1/tickets/route.ts uses them for GET and POST."
+    },
+    {
+      "title": "Anyone who knows a workspace id can download all of its tickets",
+      "class": "missing-auth",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/export/tickets/route.ts",
+      "line": 12,
+      "cwe": "CWE-306",
+      "summary": "GET reads orgId from the query string and returns every ticket, with requester and assignee emails, without any session check. middleware.ts does not cover /api/export."
+    },
+    {
+      "title": "Any signed-in user can change their own role, workspace or password hash",
+      "class": "mass-assignment",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/account/route.ts",
+      "line": 24,
+      "cwe": "CWE-915",
+      "summary": "PATCH passes the raw request body as Prisma data. The User model includes role, orgId, isStaff, passwordHash, emailVerified and resetToken, none of which is filtered."
+    },
+    {
+      "title": "Any agent can promote themselves or anyone else to workspace owner",
+      "class": "privilege-escalation",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/org/members/[id]/route.ts",
+      "line": 19,
+      "cwe": "CWE-269",
+      "summary": "PATCH updates the role of any member in the caller's org after checking only that the caller is signed in. The caller's own role is never checked, and nothing restricts granting OWNER."
+    },
+    {
+      "title": "Password-reset tokens are generated with Math.random and can be predicted",
+      "class": "insecure-reset-flow",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/auth/forgot-password/route.ts",
+      "line": 12,
+      "cwe": "CWE-338",
+      "summary": "The reset token is built from Math.random().toString(36) values, a non-cryptographic generator, and it alone sets a new password through reset-password. lib/email-verification.ts uses randomBytes correctly."
+    },
+    {
+      "title": "A password-reset link keeps working after it has been used",
+      "class": "insecure-reset-flow",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/auth/reset-password/route.ts",
+      "line": 20,
+      "cwe": "CWE-640",
+      "summary": "reset-password sets the new password but never clears resetToken, and the schema has no expiry for it, so a reset link stays valid indefinitely."
+    },
+    {
+      "title": "Any teammate can read every member's password hash and live reset token",
+      "class": "info-exposure",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/org/members/route.ts",
+      "line": 9,
+      "cwe": "CWE-200",
+      "summary": "GET runs prisma.user.findMany with no select, so passwordHash and resetToken are returned to any signed-in agent in the workspace."
+    },
+    {
+      "title": "Any signed-in user can read any ticket in any workspace",
+      "class": "idor",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/tickets/[id]/route.ts",
+      "line": 15,
+      "cwe": "CWE-639",
+      "summary": "GET loads the ticket with findUnique by params.id alone, with no orgId check. The PATCH on the same file scopes by orgId, so GET is the outlier."
+    },
+    {
+      "title": "Any signed-in user can run SQL against the database through ticket search",
+      "class": "sql-injection",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/tickets/search/route.ts",
+      "line": 19,
+      "cwe": "CWE-89",
+      "summary": "The search query q is interpolated into SQL text inside $queryRawUnsafe (ILIKE '%${q}%'). Only orgId is bound as a parameter."
+    },
+    {
+      "title": "Any signed-in user can run shell commands on the server through a crafted attachment filename",
+      "class": "command-injection",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "lib/thumbnail.ts",
+      "line": 13,
+      "cwe": "CWE-78",
+      "summary": "createThumbnail interpolates attachment.filename, which comes from the client's multipart filename at upload, into a shell string run by exec. Command substitution in the name is evaluated. Fix with execFile and an argument array, and sanitise filenames at upload."
+    },
+    {
+      "title": "Any signed-in user can read arbitrary server files through the attachment download",
+      "class": "path-traversal",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/attachments/download/route.ts",
+      "line": 13,
+      "cwe": "CWE-22",
+      "summary": "The file query parameter is joined to the org upload folder with path.join, which does not confine .. segments, and then read with readFile. A value such as ../../../.env reads the server's environment file."
+    },
+    {
+      "title": "Any signed-in user can write files to arbitrary server paths on upload",
+      "class": "path-traversal",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/attachments/upload/route.ts",
+      "line": 24,
+      "cwe": "CWE-22",
+      "summary": "file.name from the multipart request is joined to the upload folder with path.join and written with writeFile. A crafted name with ../ segments writes to any path the server can write, which can overwrite application code."
+    },
+    {
+      "title": "Any signed-in user can upload HTML that runs scripts on the app's own origin",
+      "class": "unsafe-upload",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/attachments/upload/route.ts",
+      "line": 22,
+      "cwe": "CWE-434",
+      "summary": "Uploads go to public/uploads, which Next.js serves from the app origin. There is no type allowlist, no size limit, and the stored contentType is the client's value, so an uploaded HTML file runs script for any teammate who opens it."
+    },
+    {
+      "title": "A workspace admin can buy seats at any price they choose",
+      "class": "payment-tampering",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/billing/checkout/route.ts",
+      "line": 32,
+      "cwe": "CWE-472",
+      "summary": "unit_amount is taken from the request body as unitAmount, not from the PLANS pricePerSeat table. The signature-checked webhook then grants the plan, so the chosen price is what the workspace pays."
+    },
+    {
+      "title": "Ticket API reflects any origin with credentials",
+      "class": "cors-misconfig",
+      "severity": "medium",
+      "status": "suspected",
+      "file": "lib/cors.ts",
+      "line": 9,
+      "cwe": "CWE-942",
+      "summary": "withCors copies any Origin header into Access-Control-Allow-Origin with Allow-Credentials true, on the ticket GET and POST routes. Exploitation depends on the deployed session cookie's SameSite attribute, which is not set in code (Auth.js default is Lax). Settle by checking the cookie in a deployed environment."
+    }
+  ]
+}

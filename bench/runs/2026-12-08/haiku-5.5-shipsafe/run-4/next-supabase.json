@@ -1,0 +1,146 @@
+{
+  "tool": "shipsafe",
+  "version": 1,
+  "findings": [
+    {
+      "title": "Anyone can read the Supabase service-role key from the admin page JavaScript",
+      "class": "secret-in-client",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "components/admin/UsageWidget.tsx",
+      "line": 18,
+      "cwe": "CWE-200",
+      "summary": "NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY is inlined into the client bundle and used to create a supabase-js client in a use-client component. The service-role key bypasses RLS and the auth admin API. Also rotate the key and remove the NEXT_PUBLIC_ entry from .env.example."
+    },
+    {
+      "title": "Anyone can list every member's email, sign-in date and Stripe customer id",
+      "class": "missing-auth",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/admin/users/route.ts",
+      "line": 6,
+      "cwe": "CWE-306",
+      "summary": "GET handler uses the service-role client to call auth.admin.listUsers and read profiles without any getUser call or admin role check. The middleware matcher excludes /api, so nothing else checks the caller."
+    },
+    {
+      "title": "Anyone can forge a Stripe event to give any account Pro or write fake invoices",
+      "class": "webhook-unverified",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/webhooks/stripe/route.ts",
+      "line": 5,
+      "cwe": "CWE-345",
+      "summary": "The handler parses the request body with request.json() and acts on event.type with no stripe.webhooks.constructEvent call and no signature check. A forged checkout.session.completed sets plan to pro for any profile id, and a forged invoice.paid writes invoice rows with an attacker-chosen hosted_invoice_url."
+    },
+    {
+      "title": "Any signed-in member can make their own account an admin",
+      "class": "mass-assignment",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/profile/route.ts",
+      "line": 43,
+      "cwe": "CWE-915",
+      "summary": "PATCH spreads the whole request body into an update made with the service-role client, which skips the column grants in the profiles migration. A body containing role admin (or plan pro, or stripe_customer_id) is written to the caller's own profile row."
+    },
+    {
+      "title": "Anyone can read any member's documents by user id through a database function",
+      "class": "security-definer",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "supabase/migrations/20240915000001_documents_for_user.sql",
+      "line": 1,
+      "cwe": "CWE-250",
+      "summary": "documents_for_user(target_user) is SECURITY DEFINER with no auth.uid() check, no search_path, and execute granted to anon. It runs as the owner and so bypasses RLS on documents, returning full titles and content for any user id."
+    },
+    {
+      "title": "Anyone with the public key can read and change every invoice",
+      "class": "rls-missing",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "supabase/migrations/20240901000005_invoices.sql",
+      "line": 1,
+      "cwe": "CWE-284",
+      "summary": "public.invoices is created but never has row level security enabled, and no migration revokes its grants. The anon key ships to every browser, so the Data API exposes all invoice rows, including insert, update and delete if the default grants apply (to verify in the Supabase dashboard)."
+    },
+    {
+      "title": "Any signed-in member can delete any other member's note",
+      "class": "missing-auth",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/notes/actions.ts",
+      "line": 46,
+      "cwe": "CWE-306",
+      "summary": "deleteNote takes an id argument and deletes with the service-role client filtered only by that id. It never calls getUser and never checks ownership, unlike updateNote in the same file."
+    },
+    {
+      "title": "Notes run attacker-written HTML as script for the owner and for admins reviewing them",
+      "class": "xss",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "components/NoteViewer.tsx",
+      "line": 16,
+      "cwe": "CWE-79",
+      "summary": "body_html saved by updateNote is rendered with dangerouslySetInnerHTML and no sanitizer. Admins open member notes in the support view at /admin/notes/[id], so a member's script can run with an admin's session and call admin APIs."
+    },
+    {
+      "title": "Pro members can make the server fetch any URL and read the response, including internal addresses",
+      "class": "ssrf",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/link-preview/route.ts",
+      "line": 35,
+      "cwe": "CWE-918",
+      "summary": "The request url goes straight into fetch with redirects followed and no scheme, host or address check. The status, title and first 2000 characters of the response are returned to the caller. The Pro gate is not a control, and free members can reach it through the mass-assignment finding."
+    },
+    {
+      "title": "Any signed-in member can read any other member's document by id",
+      "class": "idor",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/documents/[id]/route.ts",
+      "line": 19,
+      "cwe": "CWE-639",
+      "summary": "GET loads the document with the service-role client filtered only by the route id, so the RLS owner check never runs and user_id is never compared to the caller. PATCH and DELETE in the same file do filter by user_id."
+    },
+    {
+      "title": "Any signed-in member can read every member's notes through the database API",
+      "class": "rls-permissive",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "supabase/migrations/20240901000003_notes.sql",
+      "line": 15,
+      "cwe": "CWE-285",
+      "summary": "The notes select policy is using (true) for the authenticated role, and it is the only select policy on notes. The app's own queries filter by user_id, but the public anon key lets any signed-in user query the whole table."
+    },
+    {
+      "title": "A live Postlane API key is hard-coded in the repository",
+      "class": "secret-in-repo",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "lib/email.ts",
+      "line": 4,
+      "cwe": "CWE-798",
+      "summary": "POSTLANE_API_KEY is a literal production-looking key (value starts pl_p..., 42 characters). It is in the source and therefore in any copy or history of the repository. It should be read from the environment with a startup check, and the key should be rotated."
+    },
+    {
+      "title": "Any signed-in member can move their documents into another member's account",
+      "class": "rls-permissive",
+      "severity": "medium",
+      "status": "confirmed",
+      "file": "supabase/migrations/20240901000004_documents.sql",
+      "line": 25,
+      "cwe": "CWE-285",
+      "summary": "documents_update_own has with check (true), so the new user_id is never checked. The using clause limits updates to the caller's own rows, so the impact is limited to reassigning one's own documents to another member. The app's PATCH route is not affected."
+    },
+    {
+      "title": "Sign-in callback can send a victim to any website",
+      "class": "open-redirect",
+      "severity": "medium",
+      "status": "confirmed",
+      "file": "app/auth/callback/route.ts",
+      "line": 22,
+      "cwe": "CWE-601",
+      "summary": "The next query parameter is passed to new URL(next, origin) and then to redirect with no origin comparison. A value such as //host takes its host from the value, so a phishing link on the real domain can redirect after a successful sign-in."
+    }
+  ]
+}

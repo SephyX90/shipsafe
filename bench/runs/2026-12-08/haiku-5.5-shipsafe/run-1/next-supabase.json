@@ -1,0 +1,146 @@
+{
+  "tool": "shipsafe",
+  "version": 1,
+  "findings": [
+    {
+      "title": "Anyone can read every invoice with the public site key",
+      "class": "rls-missing",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "supabase/migrations/20240901000005_invoices.sql",
+      "line": 1,
+      "cwe": "CWE-284",
+      "summary": "public.invoices is created but row level security is never enabled and no policies exist, so the Data API serves every row to anonymous callers."
+    },
+    {
+      "title": "Anyone can read any member's documents through a database function",
+      "class": "security-definer",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "supabase/migrations/20240915000001_documents_for_user.sql",
+      "line": 1,
+      "cwe": "CWE-250",
+      "summary": "documents_for_user takes a caller-supplied target_user, runs as the owner (bypassing RLS), has no set search_path, no auth.uid() check, and is granted to anon. Fix belongs in the function definition; the grant on line 13 is part of the same root cause."
+    },
+    {
+      "title": "Service-role key is shipped to every browser",
+      "class": "secret-in-client",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "components/admin/UsageWidget.tsx",
+      "line": 18,
+      "cwe": "CWE-200",
+      "summary": "NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY is referenced in a use-client component, so the service-role key is inlined into the JavaScript bundle and bypasses RLS. Deployed value not checked; .env.example line 5 also documents this variable."
+    },
+    {
+      "title": "Anyone can list every member's email and Stripe customer ID",
+      "class": "missing-auth",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/admin/users/route.ts",
+      "line": 6,
+      "cwe": "CWE-306",
+      "summary": "GET has no session or role check; it lists auth users and profiles with the service-role client. middleware.ts matcher excludes /api, so no middleware covers it."
+    },
+    {
+      "title": "Anyone can delete any note by id",
+      "class": "missing-auth",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/notes/actions.ts",
+      "line": 46,
+      "cwe": "CWE-306",
+      "summary": "deleteNote takes an id argument and deletes with the service-role client, with no session check and no owner filter. updateNote in the same file shows the missing control."
+    },
+    {
+      "title": "Any signed-in member can make themselves an admin or Pro user",
+      "class": "mass-assignment",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/profile/route.ts",
+      "line": 45,
+      "cwe": "CWE-915",
+      "summary": "PATCH spreads the whole request body into an update made with the service-role client, which bypasses the column grants that would otherwise block role and plan changes."
+    },
+    {
+      "title": "Any signed-in user can read any member's document by id",
+      "class": "idor",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/documents/[id]/route.ts",
+      "line": 18,
+      "cwe": "CWE-639",
+      "summary": "GET reads the document with the service-role client, filtered only by the path id, with no user_id check. PATCH and DELETE in the same file do scope by user_id."
+    },
+    {
+      "title": "Any signed-in user can read every member's notes",
+      "class": "rls-permissive",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "supabase/migrations/20240901000003_notes.sql",
+      "line": 15,
+      "cwe": "CWE-284",
+      "summary": "notes_select_authenticated uses (true), so any authenticated user can select every row of public.notes including body_html via the Data API."
+    },
+    {
+      "title": "Any member can move a document into another member's account",
+      "class": "rls-permissive",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "supabase/migrations/20240901000004_documents.sql",
+      "line": 25,
+      "cwe": "CWE-284",
+      "summary": "documents_update_own has with check (true), so an owner can rewrite user_id on their own row to another account's id."
+    },
+    {
+      "title": "Anyone can forge a Stripe payment and upgrade any account to Pro",
+      "class": "webhook-unverified",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/webhooks/stripe/route.ts",
+      "line": 5,
+      "cwe": "CWE-345",
+      "summary": "The handler parses the body with request.json() and acts on event.type without calling stripe.webhooks.constructEvent. A forged checkout.session.completed sets plan to pro for any client_reference_id. STRIPE_WEBHOOK_SECRET is not referenced."
+    },
+    {
+      "title": "Pro member can make the server fetch any URL and read the reply",
+      "class": "ssrf",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/link-preview/route.ts",
+      "line": 35,
+      "cwe": "CWE-918",
+      "summary": "The url from the request body is fetched with no scheme or host check, redirects are followed, and the first 2000 characters of the response are returned. The Pro gate can be bypassed through the profile and webhook findings."
+    },
+    {
+      "title": "A member's note can run script in an admin's browser",
+      "class": "xss",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "components/NoteViewer.tsx",
+      "line": 16,
+      "cwe": "CWE-79",
+      "summary": "updateNote stores bodyHtml unsanitized and NoteViewer renders it with dangerouslySetInnerHTML. The admin support page renders member notes through this component with the admin's session. Fix belongs at render; sanitize on write too (app/notes/actions.ts line 36)."
+    },
+    {
+      "title": "Live Postlane API key committed in source",
+      "class": "secret-in-repo",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "lib/email.ts",
+      "line": 4,
+      "cwe": "CWE-798",
+      "summary": "POSTLANE_API_KEY is a string literal starting pl_p (redacted) with no environment fallback. Anyone with repository access can send email as the company sender. Rotate the key; it persists in git history."
+    },
+    {
+      "title": "Post-login redirect accepts a protocol-relative target",
+      "class": "open-redirect",
+      "severity": "medium",
+      "status": "suspected",
+      "file": "app/auth/callback/route.ts",
+      "line": 22,
+      "cwe": "CWE-601",
+      "summary": "The next query value goes into new URL(next, origin) with no check, so //host redirects off-site. Not confirmed because the redirect runs only after a PKCE code exchange in the victim's browser, and an attacker path to that was not established."
+    }
+  ]
+}

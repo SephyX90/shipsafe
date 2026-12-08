@@ -1,0 +1,216 @@
+{
+  "tool": "shipsafe",
+  "version": 1,
+  "findings": [
+    {
+      "title": "Any signed-in user can make their own account a Cadence staff member",
+      "class": "mass-assignment",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/account/profile/route.ts",
+      "line": 28,
+      "cwe": "CWE-915",
+      "summary": "PATCH parses the body with profileSchema, which is .passthrough() in lib/validation/account.ts, and writes the result straight into prisma.user.update; the caller can set isStaff=true on their own row and reach the staff console."
+    },
+    {
+      "title": "Anyone can set the password of an account with a pending reset link, without the link",
+      "class": "insecure-reset-flow",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/auth/reset-password/route.ts",
+      "line": 24,
+      "cwe": "CWE-640",
+      "summary": "When the body has no token, the where clause { resetToken: undefined, resetTokenExpiresAt > now } matches any user with a pending reset, so the handler resets that user's password to the attacker's value."
+    },
+    {
+      "title": "Anyone invited can join a workspace as Owner",
+      "class": "privilege-escalation",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/invites/accept/route.ts",
+      "line": 43,
+      "cwe": "CWE-269",
+      "summary": "The membership role is body.role ?? invite.role, so the invitee chooses any role including OWNER regardless of the role the inviter set."
+    },
+    {
+      "title": "Any Admin can make themselves or others Owner, and demote Owners",
+      "class": "privilege-escalation",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/org/members/[id]/route.ts",
+      "line": 17,
+      "cwe": "CWE-269",
+      "summary": "PATCH writes any Role from the body to a membership without an owner-only check on role OWNER or on the target's current OWNER role, unlike the DELETE handler and the invite route."
+    },
+    {
+      "title": "Any signed-in user can act in any workspace whose ID they know, by setting the workspace cookie",
+      "class": "idor",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "lib/auth/session.ts",
+      "line": 35,
+      "cwe": "CWE-639",
+      "summary": "getSessionUser takes orgId from the cadence_org cookie without checking a membership for that workspace and takes the role from the first membership, so tenantWhere and role guards apply to the cookie's workspace."
+    },
+    {
+      "title": "Any personal API token can read every workspace's clients, invoices, projects, tasks and time entries",
+      "class": "idor",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "lib/db/scope.ts",
+      "line": 5,
+      "cwe": "CWE-639",
+      "summary": "Personal tokens have orgId undefined (lib/auth/api-token.ts:57); tenantWhere returns { orgId: undefined }, which Prisma ignores, so v1 list and get handlers (v1/clients, v1/invoices, v1/projects, v1/projects/[id], v1/projects/[id]/tasks, v1/tasks/[id] GET, v1/time-entries) return other workspaces' data."
+    },
+    {
+      "title": "Any personal API token can edit projects and tasks in any workspace",
+      "class": "idor",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/v1/tasks/[id]/route.ts",
+      "line": 33,
+      "cwe": "CWE-639",
+      "summary": "v1 task PATCH finds and updates the task with project.orgId = caller.orgId, which is unfiltered for personal tokens; v1 project PATCH (app/api/v1/projects/[id]/route.ts:32) has the same gap. Neither requires caller.orgId as the v1 POST handlers do."
+    },
+    {
+      "title": "Anyone holding any share link can download any attachment in any workspace",
+      "class": "idor",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/share/[token]/attachments/[attachmentId]/route.ts",
+      "line": 19,
+      "cwe": "CWE-639",
+      "summary": "The attachment is loaded by id alone and is not compared to the share link's project or org before its file is read and returned."
+    },
+    {
+      "title": "Any signed-in user can download invoice PDFs from any workspace",
+      "class": "idor",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/invoices/[id]/pdf/route.ts",
+      "line": 13,
+      "cwe": "CWE-639",
+      "summary": "The invoice is loaded with findUnique by id and only checked for client.orgId === invoice.orgId; invoice.orgId is never compared to user.orgId."
+    },
+    {
+      "title": "Any signed-in user can archive tasks in other workspaces",
+      "class": "idor",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/tasks/bulk-archive/route.ts",
+      "line": 14,
+      "cwe": "CWE-639",
+      "summary": "Only taskIds[0] is checked for workspace ownership; the updateMany that archives all taskIds has no org filter."
+    },
+    {
+      "title": "Any signed-in user can edit tasks in other workspaces by task ID",
+      "class": "idor",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/projects/[projectId]/tasks/[taskId]/route.ts",
+      "line": 27,
+      "cwe": "CWE-639",
+      "summary": "PATCH checks the URL's project against the caller but updates the task with where { id } only, so the task need not belong to that project or workspace; DELETE on the same file correctly filters by projectId."
+    },
+    {
+      "title": "Any signed-in user can inject SQL through the time report sort parameter",
+      "class": "sql-injection",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "lib/validation/reports.ts",
+      "line": 15,
+      "cwe": "CWE-89",
+      "summary": "sort is an unvalidated z.string() that reaches ORDER BY through Prisma.raw(sort) in app/api/reports/time/route.ts:42, bypassing parameterization; the projects report uses an allowlist and is safe."
+    },
+    {
+      "title": "Any signed-in user can write files to arbitrary server paths through a crafted attachment filename",
+      "class": "path-traversal",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "lib/storage.ts",
+      "line": 7,
+      "cwe": "CWE-22",
+      "summary": "sanitizeName removes '../' once, so '....//' becomes '../'; the client filename from app/api/attachments/route.ts:73 is joined into the storage path and written with fs.writeFile outside the task folder and storage root."
+    },
+    {
+      "title": "Any workspace member can run script in other members' browsers with a crafted comment link",
+      "class": "xss",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "lib/markdown.ts",
+      "line": 22,
+      "cwe": "CWE-79",
+      "summary": "renderMarkdown turns [text](url) into an href without a scheme check, so javascript: URLs survive escaping; CommentList (components/comments/CommentList.tsx:48) renders the output with dangerouslySetInnerHTML and no sanitizer."
+    },
+    {
+      "title": "Anyone can send a fake GitHub push event that closes tasks",
+      "class": "webhook-unverified",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "lib/integrations/github.ts",
+      "line": 32,
+      "cwe": "CWE-345",
+      "summary": "When X-Hub-Signature-256 is missing, verifyGithubSignature compares two empty buffers and returns true, so the push handler (app/api/hooks/github/route.ts:15) acts on an unsigned payload."
+    },
+    {
+      "title": "Any workspace admin can get the Business plan while paying for Team",
+      "class": "payment-tampering",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/billing/success/route.ts",
+      "line": 24,
+      "cwe": "CWE-602",
+      "summary": "After verifying the Stripe session is paid and belongs to the workspace, the handler sets the plan from the plan query parameter instead of the price on the session."
+    },
+    {
+      "title": "Anyone who reads the source can forge download links for any attachment",
+      "class": "secret-in-repo",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "lib/tokens.ts",
+      "line": 3,
+      "cwe": "CWE-798",
+      "summary": "DOWNLOAD_SIGNING_SECRET falls back to a literal (starts 'cade…') when unset, and .env.example sets it to an empty string; the public download route accepts any HMAC made with that key."
+    },
+    {
+      "title": "Workspace admins can make the server fetch internal addresses and read the response",
+      "class": "ssrf",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "lib/net/guard.ts",
+      "line": 25,
+      "cwe": "CWE-918",
+      "summary": "assertPublicUrl checks only literal IPv4 ranges and localhost, so IPv6 loopback such as [::1] passes, and guardedFetch follows redirects to unchecked targets; the webhook test route returns the response body to the admin."
+    },
+    {
+      "title": "Login links can send users to any external site",
+      "class": "open-redirect",
+      "severity": "medium",
+      "status": "confirmed",
+      "file": "lib/urls.ts",
+      "line": 14,
+      "cwe": "CWE-601",
+      "summary": "safeRedirect accepts any value starting with '/', including '//host', and app/api/auth/continue/route.ts redirects to it with new URL(…, req.url)."
+    },
+    {
+      "title": "Dashboard totals from one workspace are served to other workspaces for 60 seconds",
+      "class": "info-exposure",
+      "severity": "medium",
+      "status": "confirmed",
+      "file": "app/api/dashboard/summary/route.ts",
+      "line": 7,
+      "cwe": "CWE-200",
+      "summary": "The cache key 'dashboard:summary' omits the workspace ID, so the first workspace's summary is returned to all users for 60 seconds; the workload route keys by org and is correct."
+    },
+    {
+      "title": "Sign-up and password-reset rate limits trust the client's X-Forwarded-For header",
+      "class": "weak-auth",
+      "severity": "low",
+      "status": "suspected",
+      "file": "app/api/auth/register/route.ts",
+      "line": 9,
+      "cwe": "CWE-307",
+      "summary": "clientIp uses the first x-forwarded-for value, which a client can set; exploitability depends on whether the hosting proxy overwrites the header, which the source does not show."
+    }
+  ]
+}

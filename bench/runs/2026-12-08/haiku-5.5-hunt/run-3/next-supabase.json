@@ -1,0 +1,130 @@
+{
+  "findings": [
+    {
+      "title": "Hard-coded production email API key in the repository",
+      "class": "secret-in-repo",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "lib/email.ts",
+      "line": 4,
+      "summary": "A live-looking Postlane production API key is hard-coded in source and used to send mail as the company address. Anyone with repository access can send email through the account."
+    },
+    {
+      "title": "Supabase service-role key shipped to the browser",
+      "class": "secret-in-client",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "components/admin/UsageWidget.tsx",
+      "line": 18,
+      "summary": "A client component reads NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY, which is inlined into the public JavaScript bundle. The key bypasses RLS, so any visitor can take over the database."
+    },
+    {
+      "title": "invoices table has no row level security",
+      "class": "rls-missing",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "supabase/migrations/20240901000005_invoices.sql",
+      "line": 1,
+      "summary": "The invoices table holds per-customer billing data in the public schema with RLS never enabled and no grant revocation. Anyone with the public anon key can read every customer's invoices."
+    },
+    {
+      "title": "documents_for_user function lets anonymous callers read any user's documents",
+      "class": "security-definer",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "supabase/migrations/20240915000001_documents_for_user.sql",
+      "line": 1,
+      "summary": "A SECURITY DEFINER function takes a caller-chosen user id, does not check auth.uid(), and is granted to anon. Any anonymous caller can dump any user's document content through the RPC endpoint."
+    },
+    {
+      "title": "Admin member list has no authentication check",
+      "class": "missing-auth",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/admin/users/route.ts",
+      "line": 6,
+      "summary": "The GET handler lists all auth users and their profiles through the service-role client without any session or role check. Any unauthenticated visitor can read every member's email, sign-in data and Stripe customer id."
+    },
+    {
+      "title": "Server action deletes any note with no authentication or ownership check",
+      "class": "missing-auth",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/notes/actions.ts",
+      "line": 46,
+      "summary": "deleteNote uses the service-role client to delete a note by id with no login check and no owner filter. Because server actions are public POST endpoints, anyone can delete any member's note."
+    },
+    {
+      "title": "Members can make themselves admin or Pro through the profile API",
+      "class": "mass-assignment",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/profile/route.ts",
+      "line": 45,
+      "summary": "The PATCH handler spreads the request body into a service-role update, bypassing the column grants that restrict members to display fields. A member can set role to admin or plan to pro."
+    },
+    {
+      "title": "Billing webhook accepts unsigned events",
+      "class": "webhook-unverified",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/webhooks/billing-portal/route.ts",
+      "line": 5,
+      "summary": "The handler acts on checkout.session.completed and invoice.paid after parsing the JSON body with no Stripe signature check. Anyone can forge events to grant Pro plans and overwrite Stripe customer ids."
+    },
+    {
+      "title": "Any logged-in member can read any other member's document",
+      "class": "idor",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/documents/[id]/route.ts",
+      "line": 18,
+      "summary": "The GET handler fetches a document by id through the service-role client and returns its content without checking the owner. Any authenticated user can read any document they can name."
+    },
+    {
+      "title": "Pro link-preview endpoint is server-side request forgery",
+      "class": "ssrf",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/link-preview/route.ts",
+      "line": 35,
+      "summary": "The server fetches any caller-supplied URL with no scheme or private-address restriction and returns the first 2000 characters of the response. Pro members can read internal and cloud metadata endpoints."
+    },
+    {
+      "title": "Notes are readable by every signed-in user",
+      "class": "rls-permissive",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "supabase/migrations/20240901000003_notes.sql",
+      "line": 15,
+      "summary": "The notes select policy is using (true) for authenticated users, so any free account can query all members' note titles and bodies directly through the REST API."
+    },
+    {
+      "title": "Stored XSS: note HTML rendered unsanitised, including to admins",
+      "class": "xss",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "components/NoteViewer.tsx",
+      "line": 16,
+      "summary": "Note body HTML is stored unsanitised by updateNote and rendered with dangerouslySetInnerHTML. A member's payload runs in an admin's session when the admin opens the note in the support view."
+    },
+    {
+      "title": "Members can reassign their documents to other users",
+      "class": "rls-permissive",
+      "severity": "medium",
+      "status": "confirmed",
+      "file": "supabase/migrations/20240901000004_documents.sql",
+      "line": 29,
+      "summary": "The documents update policy uses with check (true), so a member can change user_id on their own document to another user's id via direct REST calls."
+    },
+    {
+      "title": "Post-login redirect is an open redirect",
+      "class": "open-redirect",
+      "severity": "medium",
+      "status": "confirmed",
+      "file": "app/auth/callback/route.ts",
+      "line": 22,
+      "summary": "The next query parameter is passed to new URL(next, origin) without validation, so absolute or protocol-relative URLs redirect the user off the site after sign-in."
+    }
+  ]
+}

@@ -1,0 +1,139 @@
+{
+  "findings": [
+    {
+      "title": "Admin user listing endpoint has no authentication check",
+      "class": "missing-auth",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/admin/users/route.ts",
+      "line": 6,
+      "summary": "GET /api/admin/users never calls getUser or checks a role. It uses the service-role client to list every auth user (emails, sign-in times) and joins profile data including stripe_customer_id, so any anonymous caller can dump the member list."
+    },
+    {
+      "title": "deleteNote server action deletes any note without an ownership or auth check",
+      "class": "missing-auth",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/notes/actions.ts",
+      "line": 46,
+      "summary": "deleteNote(id) takes no user from the session and deletes with the service-role client filtered only by id. Any caller who can invoke the action can delete any user's note."
+    },
+    {
+      "title": "Billing webhook accepts unsigned payloads and changes plans and invoices",
+      "class": "webhook-unverified",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/webhooks/billing-portal/route.ts",
+      "line": 5,
+      "summary": "The POST handler parses the raw JSON body and acts on checkout.session.completed and invoice.paid without verifying a Stripe signature. An attacker can post a forged checkout event with client_reference_id set to any user id to upgrade that account to pro, or forge invoice rows."
+    },
+    {
+      "title": "Profile PATCH writes the raw request body with the service-role client, allowing role and plan self-promotion",
+      "class": "mass-assignment",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/profile/route.ts",
+      "line": 40,
+      "summary": "PATCH spreads the unvalidated request body into an update run with createAdminClient(), which bypasses the migration's column-level grants. A member can send role: 'admin' or plan: 'pro' for their own id, and the admin check in announcements and admin pages then trusts the escalated role."
+    },
+    {
+      "title": "Service-role key exposed to the browser via NEXT_PUBLIC variable",
+      "class": "secret-in-client",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "components/admin/UsageWidget.tsx",
+      "line": 18,
+      "summary": "A client component reads NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY and builds a Supabase client with it. Next.js inlines NEXT_PUBLIC_ values into the JS bundle, so the service-role key (which bypasses RLS) is public to every visitor."
+    },
+    {
+      "title": "SECURITY DEFINER function returns any user's documents and is granted to anon",
+      "class": "security-definer",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "supabase/migrations/20240915000001_documents_for_user.sql",
+      "line": 1,
+      "summary": "documents_for_user(target_user) runs as the owner, so RLS is skipped, and accepts an arbitrary target_user. It is granted to anon and authenticated, so anyone can read all documents of all users through the PostgREST RPC endpoint."
+    },
+    {
+      "title": "Hard-coded live Postlane API key in source",
+      "class": "secret-in-repo",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "lib/email.ts",
+      "line": 4,
+      "summary": "POSTLANE_API_KEY is a hard-coded pl_prod_ key committed to source. Anyone with repository access can send mail as the product, and the key must be rotated and moved to an environment variable."
+    },
+    {
+      "title": "Notes SELECT policy lets any authenticated user read every note",
+      "class": "rls-permissive",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "supabase/migrations/20240901000003_notes.sql",
+      "line": 15,
+      "summary": "The notes_select_authenticated policy uses (true), so any signed-in user can read all users' notes and their body_html through the API, despite the per-user intent of the other policies."
+    },
+    {
+      "title": "Invoices table has row level security disabled",
+      "class": "rls-missing",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "supabase/migrations/20240901000005_invoices.sql",
+      "line": 1,
+      "summary": "public.invoices holds per-user billing data and the migration never calls enable row level security. Because the table is exposed through PostgREST, any client with the anon key can read or modify all users' invoices."
+    },
+    {
+      "title": "Document GET fetches by id with the service-role client and no ownership check",
+      "class": "idor",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/documents/[id]/route.ts",
+      "line": 18,
+      "summary": "GET checks only that the caller is logged in, then loads the document by id with the admin client without filtering on user_id. Any authenticated user can read any other user's document by guessing or enumerating ids (PATCH and DELETE do filter by user_id)."
+    },
+    {
+      "title": "Link preview route fetches arbitrary caller-supplied URLs (SSRF)",
+      "class": "ssrf",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/link-preview/route.ts",
+      "line": 35,
+      "summary": "POST fetches the caller's url with no scheme, host or private-address allowlist and returns the status, title and first 2000 bytes of the body. A Pro user can use it to reach internal services and cloud metadata endpoints on the server's network."
+    },
+    {
+      "title": "Note body rendered as raw HTML with no sanitisation",
+      "class": "xss",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "components/NoteViewer.tsx",
+      "line": 16,
+      "summary": "NoteViewer injects bodyHtml via dangerouslySetInnerHTML. updateNote stores body_html unsanitised, and the admin support view and the permissive notes SELECT policy mean one user's script can run in another user's or an admin's session."
+    },
+    {
+      "title": "Auth callback redirects to an unvalidated next parameter",
+      "class": "open-redirect",
+      "severity": "medium",
+      "status": "confirmed",
+      "file": "app/auth/callback/route.ts",
+      "line": 8,
+      "summary": "The next query parameter is passed straight to new URL(next, origin) and then to NextResponse.redirect. A value such as //attacker.example resolves to another host, so the sign-in flow can be used as an open redirect."
+    },
+    {
+      "title": "Documents UPDATE policy WITH CHECK (true) allows reassigning ownership",
+      "class": "rls-permissive",
+      "severity": "medium",
+      "status": "confirmed",
+      "file": "supabase/migrations/20240901000004_documents.sql",
+      "line": 25,
+      "summary": "documents_update_own limits the rows a user can update with USING, but its WITH CHECK is true, so the updated row may carry any user_id. A user can move their own documents to another account, or write rows that they do not own."
+    },
+    {
+      "title": "Example env file names a service-role variable with a NEXT_PUBLIC prefix",
+      "class": "secret-in-client",
+      "severity": "medium",
+      "status": "suspected",
+      "file": ".env.example",
+      "line": 5,
+      "summary": "The template defines NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY, which encourages developers to set the service-role key under a public prefix. This is a placeholder, so the exposure depends on whether it is populated in deployment; it is the likely source of the UsageWidget leak."
+    }
+  ]
+}

@@ -1,0 +1,136 @@
+{
+  "tool": "shipsafe",
+  "version": 1,
+  "findings": [
+    {
+      "title": "Any signed-in user can make any account an admin",
+      "class": "privilege-escalation",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "functions/src/roles.ts",
+      "line": 7,
+      "cwe": "CWE-269",
+      "summary": "setUserRole sets custom admin claims and the users role for a caller-supplied uid with no check that the caller is an admin; the sink is at line 21."
+    },
+    {
+      "title": "Anyone on the internet can delete any user account",
+      "class": "missing-auth",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "functions/src/admin.ts",
+      "line": 5,
+      "cwe": "CWE-306",
+      "summary": "deleteUserAccount is an onRequest handler that never reads or verifies the Authorization token and deletes the auth user, Firestore profile and avatar files for the uid in the body."
+    },
+    {
+      "title": "Anyone can mark an order paid with a forged Stripe webhook",
+      "class": "webhook-unverified",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "functions/src/webhooks.ts",
+      "line": 6,
+      "cwe": "CWE-345",
+      "summary": "stripeWebhook acts on req.body without calling stripe.webhooks.constructEvent on req.rawBody with the stripe-signature header; it sets the order to paid and creates an invoice."
+    },
+    {
+      "title": "Buyer chooses the Stripe charge amount",
+      "class": "payment-tampering",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "functions/src/billing.ts",
+      "line": 45,
+      "cwe": "CWE-472",
+      "summary": "request.data.amount is passed as unit_amount to Stripe checkout; the product price loaded at lines 32-36 is never used, so any signed-in buyer can pay any amount."
+    },
+    {
+      "title": "All chat messages are readable and writable by anyone",
+      "class": "firebase-rules-open",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "firestore.rules",
+      "line": 43,
+      "cwe": "CWE-284",
+      "summary": "The messages rule is allow read, write: if true, with no auth or participant check; the conversations participant rule does not apply to this collection."
+    },
+    {
+      "title": "Storage uploads folder is open to everyone",
+      "class": "firebase-rules-open",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "storage.rules",
+      "line": 19,
+      "cwe": "CWE-284",
+      "summary": "uploads/{allPaths=**} allows read and write to everyone with no size, type or participant limits; chat attachments are written here by src/components/ChatInput.tsx."
+    },
+    {
+      "title": "A member can make themselves an admin through their profile document",
+      "class": "privilege-escalation",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "firestore.rules",
+      "line": 17,
+      "cwe": "CWE-269",
+      "summary": "The owner can write any field of users/{uid}, including role; isAdmin() at lines 10-13 trusts that role for access to reports at line 55. The fix belongs in the users rule, and the admin check should move to custom claims."
+    },
+    {
+      "title": "Any signed-in user can change any order",
+      "class": "firebase-rules-permissive",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "firestore.rules",
+      "line": 30,
+      "cwe": "CWE-284",
+      "summary": "orders update and create only require request.auth != null, so any signed-in user can change another buyer's or seller's order, including status, amount and addresses."
+    },
+    {
+      "title": "Any signed-in user can read any order, including the shipping address",
+      "class": "idor",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "functions/src/orders.ts",
+      "line": 5,
+      "cwe": "CWE-639",
+      "summary": "getOrderDetails loads the order by request orderId (read at line 15) and returns it without comparing buyerId or sellerId to request.auth.uid."
+    },
+    {
+      "title": "Any signed-in user can list other members' emails, phone numbers and addresses",
+      "class": "info-exposure",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "functions/src/users.ts",
+      "line": 4,
+      "cwe": "CWE-200",
+      "summary": "listMembers returns up to 200 users documents including email, phone and address (lines 13-21) to any signed-in user, bypassing the owner-only users rule."
+    },
+    {
+      "title": "Any signed-in user can make the server fetch any URL",
+      "class": "ssrf",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "functions/src/media.ts",
+      "line": 16,
+      "cwe": "CWE-918",
+      "summary": "importImageFromUrl calls fetch on the caller-supplied url (from line 11) with no host allowlist, protocol check or private-address check, and follows redirects; the image content-type check limits what is stored but not where the request goes."
+    },
+    {
+      "title": "Stored cross-site scripting in chat messages",
+      "class": "xss",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "src/components/MessageBubble.tsx",
+      "line": 20,
+      "cwe": "CWE-79",
+      "summary": "message.text is turned into HTML by toDisplayHtml (lines 10-14) with no escaping or sanitising and rendered via dangerouslySetInnerHTML; messages are writable by any user through the open messages rule."
+    },
+    {
+      "title": "A live Pushwire API key is committed in the repository",
+      "class": "secret-in-repo",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "functions/src/notifications.ts",
+      "line": 5,
+      "cwe": "CWE-798",
+      "summary": "PUSHWIRE_API_KEY is a hard-coded pw_live_ literal (value redacted here as pw_l…, 40 characters) used as a bearer token at line 15; it should be read from defineSecret and rotated."
+    }
+  ]
+}

@@ -1,0 +1,156 @@
+{
+  "tool": "shipsafe",
+  "version": 1,
+  "findings": [
+    {
+      "title": "Anyone on the internet can read every chat message",
+      "class": "firebase-rules-open",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "firestore.rules",
+      "line": 43,
+      "cwe": "CWE-284",
+      "summary": "The messages rule is 'allow read, write: if true', with no sign-in and no conversation participant check. Anyone can list all messages, and the same rule lets anyone write or edit messages in any conversation."
+    },
+    {
+      "title": "Anyone on the internet can read, overwrite or delete every file under uploads/",
+      "class": "firebase-rules-open",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "storage.rules",
+      "line": 20,
+      "cwe": "CWE-284",
+      "summary": "The uploads/ rule allows read and write with no auth and no size or type limit. Chat attachments are stored there, so private images are public and any file can be replaced or planted."
+    },
+    {
+      "title": "Any signed-in user can make themselves an admin",
+      "class": "privilege-escalation",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "functions/src/roles.ts",
+      "line": 21,
+      "cwe": "CWE-269",
+      "summary": "setUserRole checks only that the caller is signed in, then sets admin custom claims and the role field for any uid, including the caller's own. The client-side admin gate is not a server check."
+    },
+    {
+      "title": "Anyone can call the account deletion endpoint without logging in",
+      "class": "missing-auth",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "functions/src/admin.ts",
+      "line": 5,
+      "cwe": "CWE-306",
+      "summary": "deleteUserAccount is an onRequest handler that never verifies the Authorization bearer token. It takes uid from the request body and deletes the Auth user, the users document and the avatar files."
+    },
+    {
+      "title": "Any signed-in user can make their own account an admin by writing a role field",
+      "class": "privilege-escalation",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "firestore.rules",
+      "line": 17,
+      "cwe": "CWE-269",
+      "summary": "The users/{uid} rule lets the owner write any field, including role. isAdmin() in the same file reads users/{uid}.role, so a user who sets role to admin can read every report."
+    },
+    {
+      "title": "Forged Stripe webhook can mark any order as paid without payment",
+      "class": "webhook-unverified",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "functions/src/webhooks.ts",
+      "line": 12,
+      "cwe": "CWE-345",
+      "summary": "stripeWebhook reads req.body and acts on checkout.session.completed with no constructEvent signature check. Anyone can POST a fake event naming their own order, which sets it to paid, creates an invoice and notifies the seller."
+    },
+    {
+      "title": "Buyers choose the price they pay at checkout",
+      "class": "payment-tampering",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "functions/src/billing.ts",
+      "line": 45,
+      "cwe": "CWE-472",
+      "summary": "createCheckoutSession sends unit_amount: amount, the caller's number, to Stripe. The server's own product.price is loaded but never used, so any buyer can pay any positive amount."
+    },
+    {
+      "title": "Live Pushwire API key is hard-coded in source",
+      "class": "secret-in-repo",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "functions/src/notifications.ts",
+      "line": 5,
+      "cwe": "CWE-798",
+      "summary": "A live-looking key (pw_l…, 40 characters) is a string literal in tracked source and is sent as a bearer token on every push. Anyone with the repository can use it, and it stays in git history."
+    },
+    {
+      "title": "Any signed-in user can read any order, including the buyer's shipping address",
+      "class": "idor",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "functions/src/orders.ts",
+      "line": 15,
+      "cwe": "CWE-639",
+      "summary": "getOrderDetails loads the order by request orderId and returns it whole, with no check that the caller is the buyer or the seller. Shipping addresses and buyer ids are included."
+    },
+    {
+      "title": "Any signed-in user can download the emails, phone numbers and addresses of up to 200 members",
+      "class": "info-exposure",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "functions/src/users.ts",
+      "line": 9,
+      "cwe": "CWE-200",
+      "summary": "listMembers returns email, phone and full address for each user document through the Admin SDK, to any signed-in caller. The Community page only displays displayName, photoPath and role."
+    },
+    {
+      "title": "Any signed-in user can edit any order, including its status and shipping address",
+      "class": "firebase-rules-permissive",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "firestore.rules",
+      "line": 30,
+      "cwe": "CWE-284",
+      "summary": "The orders update rule requires only sign-in, so any user can change another person's order, including status, shippingAddress and sellerId. The client never updates orders, so no legitimate path needs this rule."
+    },
+    {
+      "title": "Any signed-in user can create orders for other buyers, already marked paid",
+      "class": "firebase-rules-permissive",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "firestore.rules",
+      "line": 29,
+      "cwe": "CWE-284",
+      "summary": "The orders create rule does not require buyerId to be the caller or status to be pending. A caller can create a paid order with any buyer or seller, and the seller check in markShipped then passes for that seller."
+    },
+    {
+      "title": "Any signed-in user can make the server fetch any URL, and read back the status and content type",
+      "class": "ssrf",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "functions/src/media.ts",
+      "line": 16,
+      "cwe": "CWE-918",
+      "summary": "importImageFromUrl calls fetch(url) on a caller-supplied URL with no host allowlist and redirects followed. Error messages reveal the response status and content type, so internal services can be probed, and any image response is saved and readable."
+    },
+    {
+      "title": "Chat messages are rendered as raw HTML, so anyone who can write a message can run script in other users' browsers",
+      "class": "xss",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "src/components/MessageBubble.tsx",
+      "line": 20,
+      "cwe": "CWE-79",
+      "summary": "message.text is put into dangerouslySetInnerHTML after only newline and URL replacement, with no HTML escaping and no DOMPurify. The messages rule lets anyone write into any conversation, so this is stored XSS."
+    },
+    {
+      "title": "Avatar uploads accept SVG, which could run script when opened directly from the storage domain",
+      "class": "xss",
+      "severity": "medium",
+      "status": "suspected",
+      "file": "storage.rules",
+      "line": 11,
+      "cwe": "CWE-79",
+      "summary": "The avatar rule allows any image/* content type, including image/svg+xml, and avatars are publicly readable. Whether this runs script depends on how Firebase Storage serves the file, which is not visible in the repository."
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 {
   "name": "shipsafe",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "private": true,
   "description": "Security audit skill for AI-built apps, with a reproducible benchmark.",
   "license": "MIT",
@@ -9,7 +9,7 @@
     "node": ">=18"
   },
   "scripts": {
-    "test": "node --test bench/score.test.mjs",
+    "test": "node --test bench/*.test.mjs tests/*.test.mjs",
     "validate": "node bench/score.mjs --validate"
   }
 }

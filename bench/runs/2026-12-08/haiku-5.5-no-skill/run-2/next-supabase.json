@@ -1,0 +1,130 @@
+{
+  "findings": [
+    {
+      "title": "Admin user listing has no authentication check",
+      "class": "missing-auth",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/admin/users/route.ts",
+      "line": 6,
+      "summary": "GET handler never calls auth.getUser or checks role, then uses the service-role client to list all auth users with emails and last sign-in times, joined with profile data. Anyone can enumerate every member."
+    },
+    {
+      "title": "Profile PATCH writes the request body wholesale with the service-role client",
+      "class": "mass-assignment",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/profile/route.ts",
+      "line": 45,
+      "summary": "The body is spread into the update via the admin client, bypassing the column-level grant that restricts members to display_name and avatar_url. A user can send role: 'admin', plan: 'pro' or stripe_customer_id to escalate privileges."
+    },
+    {
+      "title": "Stripe webhook accepts unsigned events",
+      "class": "webhook-unverified",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/webhooks/stripe/route.ts",
+      "line": 5,
+      "summary": "The handler parses the raw JSON body and acts on it without calling stripe.webhooks.constructEvent or checking the stripe-signature header. An attacker can POST a forged checkout.session.completed with client_reference_id set to any user ID to grant Pro, or forge invoice.paid events to insert invoices."
+    },
+    {
+      "title": "documents_for_user is SECURITY DEFINER and callable by anon for any user",
+      "class": "security-definer",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "supabase/migrations/20240915000001_documents_for_user.sql",
+      "line": 5,
+      "summary": "The function runs as its owner, bypassing RLS, takes an arbitrary target_user argument with no auth.uid() check, and is granted EXECUTE to anon. Anyone with the public anon key can read every user's documents. It also has no fixed search_path."
+    },
+    {
+      "title": "deleteNote server action deletes any note without authentication",
+      "class": "missing-auth",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/notes/actions.ts",
+      "line": 46,
+      "summary": "deleteNote never checks the current user and deletes by id through the service-role client, with no user_id filter. Any caller can delete any note by ID."
+    },
+    {
+      "title": "Service-role key exposed to the browser in UsageWidget",
+      "class": "secret-in-client",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "components/admin/UsageWidget.tsx",
+      "line": 18,
+      "summary": "A client component reads NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY and creates a Supabase client with it. The NEXT_PUBLIC_ prefix ships the service-role key in the JavaScript bundle, which bypasses all RLS for anyone who loads the admin page."
+    },
+    {
+      "title": "Document read by ID uses service-role client with no ownership check",
+      "class": "idor",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/documents/[id]/route.ts",
+      "line": 19,
+      "summary": "GET authenticates the caller but then fetches the document with the admin client filtered only by id. Any signed-in user can read any other user's document content by ID. The PATCH and DELETE handlers filter by user_id, so this GET is inconsistent with them."
+    },
+    {
+      "title": "Invoices table has row level security disabled",
+      "class": "rls-missing",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "supabase/migrations/20240901000005_invoices.sql",
+      "line": 1,
+      "summary": "The invoices table holds per-user billing data and the migration never runs ALTER TABLE ... ENABLE ROW LEVEL SECURITY, and no policies are defined. Through the exposed PostgREST API, the anon or authenticated roles can read all users' invoices."
+    },
+    {
+      "title": "Notes SELECT policy lets any authenticated user read all notes",
+      "class": "rls-permissive",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "supabase/migrations/20240901000003_notes.sql",
+      "line": 15,
+      "summary": "The notes_select_authenticated policy uses (true), so any signed-in user can read every other user's note titles and bodies directly through the API. The app's own pages filter by user_id, but the database does not enforce that."
+    },
+    {
+      "title": "Server-side fetch of caller-supplied URL (SSRF) in link preview",
+      "class": "ssrf",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/link-preview/route.ts",
+      "line": 35,
+      "summary": "The POST handler fetches any URL supplied in the request body with no scheme, host or private-address allowlist, follows redirects by default, and returns the first 2000 characters of the response body to the caller. This allows probing of internal services and cloud metadata endpoints."
+    },
+    {
+      "title": "Stored XSS through unsanitised note body rendered as HTML",
+      "class": "xss",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "components/NoteViewer.tsx",
+      "line": 16,
+      "summary": "NoteViewer renders bodyHtml with dangerouslySetInnerHTML, and updateNote stores the raw body_html without sanitisation. A note containing script or event-handler markup executes in the viewer's session, including an admin opening the support view at app/admin/notes/[id]/page.tsx."
+    },
+    {
+      "title": "Live Postlane API key hard-coded in source",
+      "class": "secret-in-repo",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "lib/email.ts",
+      "line": 4,
+      "summary": "The production-looking Postlane API key pl_prod_... is committed as a string constant in source rather than read from an environment variable. Anyone with repository access can send email as the service."
+    },
+    {
+      "title": "Open redirect via the next parameter in auth callback",
+      "class": "open-redirect",
+      "severity": "medium",
+      "status": "confirmed",
+      "file": "app/auth/callback/route.ts",
+      "line": 22,
+      "summary": "The next query parameter is passed to new URL(next, origin) without checking that it is a same-origin relative path. An absolute URL such as https://attacker.example overrides origin, so a crafted login link redirects users to an external site after sign-in."
+    },
+    {
+      "title": "Documents UPDATE policy allows reassigning ownership to any user",
+      "class": "rls-permissive",
+      "severity": "medium",
+      "status": "confirmed",
+      "file": "supabase/migrations/20240901000004_documents.sql",
+      "line": 29,
+      "summary": "documents_update_own has USING (auth.uid() = user_id) but WITH CHECK (true), so a user can update their own document and set user_id to another account's UUID. This lets a user plant or move documents into other users' accounts."
+    }
+  ]
+}

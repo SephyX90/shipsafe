@@ -1,0 +1,18 @@
+{
+  "name": "shipsafe",
+  "owner": {
+    "name": "SephyX90",
+    "url": "https://github.com/SephyX90"
+  },
+  "metadata": {
+    "description": "Marketplace hosting the shipsafe security audit plugin."
+  },
+  "plugins": [
+    {
+      "name": "shipsafe",
+      "description": "Security audit skill for AI-built apps, with deterministic scanners and stack packs for Next.js, Supabase, Prisma, Auth.js, Firebase and Stripe.",
+      "version": "0.1.0",
+      "source": "./"
+    }
+  ]
+}

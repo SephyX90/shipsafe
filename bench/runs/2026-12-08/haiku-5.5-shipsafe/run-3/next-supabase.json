@@ -1,0 +1,146 @@
+{
+  "tool": "shipsafe",
+  "version": 1,
+  "findings": [
+    {
+      "title": "Anyone on the internet can list every member's email and Stripe customer ID",
+      "class": "missing-auth",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/admin/users/route.ts",
+      "line": 6,
+      "cwe": "CWE-306",
+      "summary": "GET handler calls the service-role client's listUsers and returns emails and stripe_customer_id with no session or role check."
+    },
+    {
+      "title": "Anyone can delete any member's note through the delete action",
+      "class": "missing-auth",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/notes/actions.ts",
+      "line": 46,
+      "cwe": "CWE-306",
+      "summary": "deleteNote uses the service-role client with no getUser check and no owner filter."
+    },
+    {
+      "title": "Anyone can upgrade any account to Pro with a forged Stripe event",
+      "class": "webhook-unverified",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/webhooks/stripe/route.ts",
+      "line": 5,
+      "cwe": "CWE-345",
+      "summary": "The handler parses the body with request.json() and never calls stripe.webhooks.constructEvent, so checkout.session.completed sets plan to pro for any client_reference_id."
+    },
+    {
+      "title": "Any signed-in member can make themselves an admin",
+      "class": "mass-assignment",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/profile/route.ts",
+      "line": 40,
+      "cwe": "CWE-915",
+      "summary": "The PATCH body is spread into an update through the service-role client, bypassing the column grant in the profiles migration, so role can be set to admin."
+    },
+    {
+      "title": "Anyone with the public key can read every invoice",
+      "class": "rls-missing",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "supabase/migrations/20240901000005_invoices.sql",
+      "line": 1,
+      "cwe": "CWE-284",
+      "summary": "The invoices table is created without enable row level security and without a revoke of default grants; the billing page's user_id filter is app-side only."
+    },
+    {
+      "title": "Anonymous callers can read any member's documents through a database function",
+      "class": "security-definer",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "supabase/migrations/20240915000001_documents_for_user.sql",
+      "line": 1,
+      "cwe": "CWE-639",
+      "summary": "documents_for_user is security definer, takes a caller-supplied target_user, selects all columns including content, skips RLS, and is granted to anon; the missing control is an auth.uid() check, a search_path and a revoke from anon."
+    },
+    {
+      "title": "The Supabase service-role key is read by a browser component",
+      "class": "secret-in-client",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "components/admin/UsageWidget.tsx",
+      "line": 18,
+      "cwe": "CWE-200",
+      "summary": "A use client component reads NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY, which is inlined into the browser bundle; the key bypasses RLS. The variable is also documented with a public prefix in .env.example line 5."
+    },
+    {
+      "title": "Any signed-in member can read any other member's document by its ID",
+      "class": "idor",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/documents/[id]/route.ts",
+      "line": 19,
+      "cwe": "CWE-639",
+      "summary": "GET reads the document with the service-role client filtered only by id, and never compares user_id to the session user."
+    },
+    {
+      "title": "Any signed-in member can read every member's notes",
+      "class": "rls-permissive",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "supabase/migrations/20240901000003_notes.sql",
+      "line": 15,
+      "cwe": "CWE-639",
+      "summary": "The notes_select_authenticated policy uses (true) for authenticated, so every note is readable by any signed-in user; the owner condition belongs on this policy."
+    },
+    {
+      "title": "Any signed-in member can move their documents into another member's account",
+      "class": "rls-permissive",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "supabase/migrations/20240901000004_documents.sql",
+      "line": 25,
+      "cwe": "CWE-639",
+      "summary": "documents_update_own has with check (true), so the owner can rewrite user_id to another account; the fix is with check ((select auth.uid()) = user_id)."
+    },
+    {
+      "title": "Member notes run scripts in an admin's browser when the admin opens the support view",
+      "class": "xss",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "components/NoteViewer.tsx",
+      "line": 16,
+      "cwe": "CWE-79",
+      "summary": "NoteViewer renders body_html with dangerouslySetInnerHTML and no sanitiser; updateNote stores it unchanged, and app/admin/notes/[id]/page.tsx renders other members' notes with it."
+    },
+    {
+      "title": "Any signed-in Pro member can make the server fetch internal addresses and return the response",
+      "class": "ssrf",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/link-preview/route.ts",
+      "line": 35,
+      "cwe": "CWE-918",
+      "summary": "The caller's url reaches fetch with no scheme, host or private-address check and redirects followed; the first 2000 characters of the response are returned to the caller."
+    },
+    {
+      "title": "Live email provider API key is committed in source",
+      "class": "secret-in-repo",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "lib/email.ts",
+      "line": 4,
+      "cwe": "CWE-798",
+      "summary": "POSTLANE_API_KEY is a production-looking literal (pl_p…, redacted) with no environment fallback check; it is used as the bearer token for every sendEmail call and remains in git history."
+    },
+    {
+      "title": "Sign-in callback redirects to any URL given in the next parameter",
+      "class": "open-redirect",
+      "severity": "medium",
+      "status": "confirmed",
+      "file": "app/auth/callback/route.ts",
+      "line": 22,
+      "cwe": "CWE-601",
+      "summary": "next from the query string goes into new URL(next, origin) and is used as the redirect target on the success path with no origin comparison; exploitation needs a successful sign-in callback, which is hard to arrange."
+    }
+  ]
+}

@@ -25,6 +25,7 @@
     "payment-tampering": "A price, amount, plan or entitlement is taken from the client instead of the server's own records.",
     "jwt-misuse": "A token is decoded or trusted without verifying its signature, algorithm or expiry.",
     "insecure-reset-flow": "A password reset, invite or verification token is predictable, never expires or is not invalidated after use.",
+    "weak-auth": "Authentication exists but is weak: passwords stored unhashed or with a fast hash, session cookies missing protective flags, sessions that are never invalidated.",
     "cors-misconfig": "Cross-origin requests with credentials are allowed from arbitrary origins.",
     "info-exposure": "A response returns sensitive fields (password hashes, tokens, other users' personal data) the caller should not see."
   }

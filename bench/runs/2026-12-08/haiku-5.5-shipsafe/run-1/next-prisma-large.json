@@ -1,0 +1,226 @@
+{
+  "tool": "shipsafe",
+  "version": 1,
+  "findings": [
+    {
+      "title": "Anyone can take over an account that has an open password reset",
+      "class": "insecure-reset-flow",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/auth/reset-password/route.ts",
+      "line": 24,
+      "cwe": "CWE-640",
+      "summary": "The reset handler passes the request's token straight into a Prisma filter without checking it is a string. When the token is missing, Prisma ignores the filter, so the lookup matches any user with an unexpired reset token and overwrites that user's password."
+    },
+    {
+      "title": "Any signed-in user can make themselves a Cadence staff member",
+      "class": "mass-assignment",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/account/profile/route.ts",
+      "line": 28,
+      "cwe": "CWE-915",
+      "summary": "PATCH /api/account/profile writes the whole parsed body to prisma.user.update. The schema in lib/validation/account.ts uses .passthrough(), so isStaff and passwordHash reach the write. Setting isStaff opens the staff console and plan overrides for every workspace."
+    },
+    {
+      "title": "Personal API tokens can read and change every workspace",
+      "class": "idor",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "lib/auth/api-token.ts",
+      "line": 57,
+      "cwe": "CWE-639",
+      "summary": "A personal token (no workspace) has orgId undefined. tenantWhere and the task lookup then produce a where clause with no org filter, so the v1 routes return and update data from all workspaces. Any signed-in user can create such a token at /api/account/tokens."
+    },
+    {
+      "title": "Attachment download links can be forged with a key that is in the source code",
+      "class": "secret-in-repo",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "lib/tokens.ts",
+      "line": 3,
+      "cwe": "CWE-798",
+      "summary": "DOWNLOAD_KEY falls back to a literal string when DOWNLOAD_SIGNING_SECRET is unset. An empty value (the default in .env.example) also gives an empty key, because ?? does not replace empty strings. Anyone can compute valid signatures and download any attachment by id from any workspace."
+    },
+    {
+      "title": "A workspace admin can make themselves or anyone else an owner",
+      "class": "privilege-escalation",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/org/members/[id]/route.ts",
+      "line": 25,
+      "cwe": "CWE-269",
+      "summary": "PATCH on a membership accepts any role, including OWNER, for callers with ADMIN. The invite route checks for owner-only grants and this route does not. docs/permissions.md says only owners may grant Owner or change another Owner."
+    },
+    {
+      "title": "Invitees choose their own workspace role when they accept",
+      "class": "privilege-escalation",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/invites/accept/route.ts",
+      "line": 43,
+      "cwe": "CWE-269",
+      "summary": "POST /api/invites/accept uses body.role over the role stored on the invite. Anyone invited as a Member can join as Owner. docs/permissions.md says invitees join with the role chosen by the inviter."
+    },
+    {
+      "title": "Workspace is picked from a cookie without a membership check, and the role comes from another workspace",
+      "class": "idor",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "lib/auth/session.ts",
+      "line": 35,
+      "cwe": "CWE-639",
+      "summary": "getSessionUser takes orgId from the cadence_org cookie without checking the user belongs to that workspace. The role is read from the user's oldest membership. Any signed-in user who sets the cookie to another workspace's id gets that workspace's data scope, with the role from their own workspace."
+    },
+    {
+      "title": "Any member can edit a task in any workspace by its id",
+      "class": "idor",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/projects/[projectId]/tasks/[taskId]/route.ts",
+      "line": 27,
+      "cwe": "CWE-639",
+      "summary": "PATCH checks that the project in the URL belongs to the caller, then updates the task by id alone. The task is never checked against that project, so title, status, assignee and due date of other workspaces' tasks can be changed. DELETE in the same file is scoped correctly."
+    },
+    {
+      "title": "Any member can archive tasks in any workspace",
+      "class": "idor",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/tasks/bulk-archive/route.ts",
+      "line": 14,
+      "cwe": "CWE-639",
+      "summary": "Only the first task id is checked against the caller's workspace. The updateMany that follows filters on the full id list with no org condition, so the rest of the list can name tasks from any workspace."
+    },
+    {
+      "title": "Anyone with any share link can download any attachment in the system",
+      "class": "idor",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/share/[token]/attachments/[attachmentId]/route.ts",
+      "line": 19,
+      "cwe": "CWE-639",
+      "summary": "The share route validates the share token and project, then loads the attachment by id alone. It never checks that the attachment belongs to the shared project or workspace, and it streams the file from the attachment's own workspace."
+    },
+    {
+      "title": "Any signed-in user can download any invoice PDF in the system",
+      "class": "idor",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/invoices/[id]/pdf/route.ts",
+      "line": 13,
+      "cwe": "CWE-639",
+      "summary": "The PDF handler loads the invoice with findUnique on id only. The only check compares the client's orgId to the invoice's orgId, which says nothing about the caller. Client names, emails, lines and totals of other workspaces are exposed."
+    },
+    {
+      "title": "Project activity feed exposes teammates' password hashes and live reset tokens",
+      "class": "info-exposure",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/projects/[projectId]/activity/route.ts",
+      "line": 11,
+      "cwe": "CWE-200",
+      "summary": "The activity query uses include: { actor: true }, which returns every column of the User row, including passwordHash, resetToken and resetTokenExpiresAt. Any member who can open a project receives these for every actor in its feed."
+    },
+    {
+      "title": "Any signed-in user can run SQL through the time report sort parameter",
+      "class": "sql-injection",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/reports/time/route.ts",
+      "line": 42,
+      "cwe": "CWE-89",
+      "summary": "The sort query value is only validated as a string (lib/validation/reports.ts line 15) and is placed into ORDER BY through Prisma.raw. An attacker can append SQL expressions and read any table, including User.passwordHash, with the application's database role."
+    },
+    {
+      "title": "Stored cross-site scripting through markdown links in task comments",
+      "class": "xss",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "lib/markdown.ts",
+      "line": 22,
+      "cwe": "CWE-79",
+      "summary": "renderMarkdown turns [text](target) into an href without checking the scheme, and CommentList renders the result with dangerouslySetInnerHTML. A comment with a javascript: link runs script in the session of any member who clicks it. The link regex stops at ')' and whitespace, which limits payloads but does not stop script."
+    },
+    {
+      "title": "A workspace admin can pay for one plan and receive another",
+      "class": "payment-tampering",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/billing/success/route.ts",
+      "line": 24,
+      "cwe": "CWE-602",
+      "summary": "After a real payment, the success route sets the org's plan from the plan query parameter, not from the price that was paid. An admin can pay for Team and then open the success URL with plan=business, gaining Business limits."
+    },
+    {
+      "title": "Attachment filenames can escape the storage folder and write files elsewhere",
+      "class": "path-traversal",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "lib/storage.ts",
+      "line": 7,
+      "cwe": "CWE-22",
+      "summary": "sanitizeName removes '../' in a single pass, so '....//' becomes '../' and survives. The client-supplied multipart filename reaches path.join in saveFile from app/api/attachments/route.ts line 73, which lets a member write files outside the task folder. The content is the uploaded bytes. The function was reproduced in Node to confirm the bypass."
+    },
+    {
+      "title": "GitHub push webhook accepts requests that carry no signature",
+      "class": "webhook-unverified",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "lib/integrations/github.ts",
+      "line": 32,
+      "cwe": "CWE-345",
+      "summary": "verifyGithubSignature compares against expected.slice(0, provided.length). With no X-Hub-Signature-256 header, provided is empty and the comparison of two empty buffers returns true. Forged push events can then close tasks and write activity in any project whose description mentions the repository."
+    },
+    {
+      "title": "Workspace admins can make the server call internal addresses and read the responses",
+      "class": "ssrf",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "lib/net/guard.ts",
+      "line": 25,
+      "cwe": "CWE-918",
+      "summary": "assertPublicUrl checks only the hostname string, so IPv6 literals such as [::1] and public-looking names that resolve to private addresses pass. guardedFetch in lib/net/fetch.ts follows redirects, so an allowed host can bounce the request to an internal address. POST /api/webhooks/[id]/test returns the response body to the admin."
+    },
+    {
+      "title": "Login link can redirect users to any external site",
+      "class": "open-redirect",
+      "severity": "medium",
+      "status": "confirmed",
+      "file": "lib/urls.ts",
+      "line": 14,
+      "cwe": "CWE-601",
+      "summary": "safeRedirect accepts any target that starts with '/', including '//host'. GET /api/auth/continue passes that to NextResponse.redirect, so /api/auth/continue?next=//evil.example sends the user off-site after sign-in."
+    },
+    {
+      "title": "Workspace API tokens keep working after their creator is removed",
+      "class": "privilege-escalation",
+      "severity": "medium",
+      "status": "confirmed",
+      "file": "lib/auth/api-token.ts",
+      "line": 43,
+      "cwe": "CWE-613",
+      "summary": "withApiToken checks only the token row, not whether its creator still belongs to the workspace. Removing a member (app/api/org/members/[id]/route.ts line 54) deletes the membership but does not revoke that person's workspace tokens."
+    },
+    {
+      "title": "Accounts can be registered with any email address without verification",
+      "class": "weak-auth",
+      "severity": "medium",
+      "status": "suspected",
+      "file": "app/api/auth/register/route.ts",
+      "line": 33,
+      "cwe": "CWE-287",
+      "summary": "Registration creates an active account for any address, and emailVerifiedAt is never set. An attacker could register an address an admin has just invited, then accept the invite. Not confirmed: it depends on the invite process and on whether unverified accounts are intended."
+    },
+    {
+      "title": "Rate limits trust the client-supplied X-Forwarded-For header",
+      "class": "weak-auth",
+      "severity": "low",
+      "status": "suspected",
+      "file": "app/api/auth/register/route.ts",
+      "line": 10,
+      "cwe": "CWE-307",
+      "summary": "The per-IP limits on register, forgot-password and reset-password key on the first X-Forwarded-For value, which the client can set. Not confirmed: it depends on whether the hosting proxy overwrites that header."
+    }
+  ]
+}

@@ -1,0 +1,130 @@
+{
+  "findings": [
+    {
+      "title": "Member list readable by anyone, without signing in",
+      "class": "missing-auth",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/admin/users/route.ts",
+      "line": 6,
+      "summary": "GET lists all auth users and profiles with the service-role client and performs no login or admin check, exposing every member's email, sign-in dates and Stripe customer IDs to anonymous visitors."
+    },
+    {
+      "title": "Any signed-in user can make themselves admin or Pro",
+      "class": "privilege-escalation",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/profile/route.ts",
+      "line": 45,
+      "summary": "PATCH spreads the raw request body into a service-role update of the caller's profile, so a member can set role to admin or plan to pro, bypassing the column grants."
+    },
+    {
+      "title": "Notes can be deleted by anyone, with no login",
+      "class": "missing-auth",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/notes/actions.ts",
+      "line": 46,
+      "summary": "The exported deleteNote server action deletes by ID with the service-role client and has no user or ownership check, so any caller who knows a note ID can delete it."
+    },
+    {
+      "title": "Service-role key is bundled into client-side JavaScript",
+      "class": "secret-in-client",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "components/admin/UsageWidget.tsx",
+      "line": 18,
+      "summary": "A use-client component builds a Supabase client from NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY, which is inlined into public JavaScript and bypasses all row-level security."
+    },
+    {
+      "title": "Anonymous visitors can read any user's documents through a database function",
+      "class": "security-definer",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "supabase/migrations/20240915000001_documents_for_user.sql",
+      "line": 13,
+      "summary": "documents_for_user is a SECURITY DEFINER function that takes any user ID, skips RLS and checks no auth.uid(), and is granted to anon, so anyone with the anon key can read any user's documents and content."
+    },
+    {
+      "title": "Invoices table has no row-level security",
+      "class": "rls-missing",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "supabase/migrations/20240901000005_invoices.sql",
+      "line": 1,
+      "summary": "The invoices table holds billing data but never enables RLS or revokes default grants, so with Supabase default grants anyone with the anon key can read customers' invoices."
+    },
+    {
+      "title": "Live-looking email API key committed in source",
+      "class": "secret-in-repo",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "lib/email.ts",
+      "line": 4,
+      "summary": "A production-prefixed email provider key (pl_p…REDACTED) is hard-coded in a committed file, allowing anyone with repository access to send email as the company's domain."
+    },
+    {
+      "title": "Document read by ID has no ownership check (IDOR)",
+      "class": "idor",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/documents/[id]/route.ts",
+      "line": 19,
+      "summary": "GET reads a document by ID with the service-role client and filters only on id, so any logged-in member can read another member's document content."
+    },
+    {
+      "title": "Stripe webhook accepts unsigned events and upgrades plans",
+      "class": "webhook-unverified",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/webhooks/stripe/route.ts",
+      "line": 5,
+      "summary": "The handler parses the body as JSON with no constructEvent signature check, so anyone can forge checkout.session.completed to set any user's plan to pro."
+    },
+    {
+      "title": "Link preview fetches any URL from the server (SSRF) and returns the body",
+      "class": "ssrf",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/link-preview/route.ts",
+      "line": 35,
+      "summary": "A Pro user can make the server fetch any URL, including internal and metadata addresses, and read the first 2000 characters of the response, with no allowlist or private-address block."
+    },
+    {
+      "title": "Any logged-in user can read every note, including other members' notes",
+      "class": "rls-permissive",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "supabase/migrations/20240901000003_notes.sql",
+      "line": 18,
+      "summary": "The notes_select_authenticated policy uses true, so any authenticated user can read every member's note titles and body_html through the REST API."
+    },
+    {
+      "title": "Stored XSS: member note HTML runs in the admin support view",
+      "class": "xss",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "components/NoteViewer.tsx",
+      "line": 16,
+      "summary": "NoteViewer renders note body_html with dangerouslySetInnerHTML and no sanitization, so a script saved in a member's note runs in an admin's session when the admin opens the support view."
+    },
+    {
+      "title": "A member can move their own document to another user's account",
+      "class": "rls-permissive",
+      "severity": "medium",
+      "status": "confirmed",
+      "file": "supabase/migrations/20240901000004_documents.sql",
+      "line": 29,
+      "summary": "The documents_update_own policy has with check (true), so a member can update their own document's user_id to another user's ID via the REST API."
+    },
+    {
+      "title": "Login callback redirects to an unchecked next value (open redirect)",
+      "class": "open-redirect",
+      "severity": "medium",
+      "status": "suspected",
+      "file": "app/auth/callback/route.ts",
+      "line": 22,
+      "summary": "The next query parameter is passed directly to new URL(next, origin) and used as the redirect target after login, allowing off-site redirects; exploitation may be blocked by PKCE binding, which was not verified."
+    }
+  ]
+}

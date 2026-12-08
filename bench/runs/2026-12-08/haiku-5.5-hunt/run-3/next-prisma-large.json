@@ -1,0 +1,238 @@
+{
+  "findings": [
+    {
+      "title": "Password reset works without a token (account takeover)",
+      "class": "insecure-reset-flow",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/auth/reset-password/route.ts",
+      "line": 24,
+      "summary": "The reset handler looks up the user with resetToken set to a possibly undefined body value, and Prisma drops that filter, so any unauthenticated request can set the password of an account with a pending reset."
+    },
+    {
+      "title": "Personal API tokens can read and change every workspace",
+      "class": "idor",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "lib/db/scope.ts",
+      "line": 5,
+      "summary": "Tokens without a workspace have no orgId, so tenantWhere passes orgId undefined and the v1 list and update routes span all tenants, exposing projects, clients, invoices, time entries and tasks of every workspace."
+    },
+    {
+      "title": "Any user can make themselves platform staff through profile update",
+      "class": "mass-assignment",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/account/profile/route.ts",
+      "line": 28,
+      "summary": "The profile schema is passthrough and the whole body is written to the User row, so a request with isStaff true grants staff access to the admin console and plan overrides."
+    },
+    {
+      "title": "SQL injection in the time report sort parameter",
+      "class": "sql-injection",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/reports/time/route.ts",
+      "line": 18,
+      "summary": "The sort query value is unvalidated and placed into ORDER BY through Prisma.raw, so any logged-in member can run blind SQL expressions against the database, including cross-tenant subqueries."
+    },
+    {
+      "title": "GitHub webhook signature check can be bypassed",
+      "class": "webhook-unverified",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "lib/integrations/github.ts",
+      "line": 32,
+      "summary": "The HMAC is compared against a prefix of the expected digest, so a request with no signature header passes, and unsigned push events can mark linked tasks as DONE and write activity."
+    },
+    {
+      "title": "Role is taken from another workspace after switching org (privilege escalation)",
+      "class": "privilege-escalation",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "lib/auth/session.ts",
+      "line": 35,
+      "summary": "orgId comes from the org cookie while role comes from the oldest membership, so an admin of one workspace gets admin rights in any other workspace the user belongs to."
+    },
+    {
+      "title": "Workspace admins can promote anyone, including themselves, to owner",
+      "class": "privilege-escalation",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/org/members/[id]/route.ts",
+      "line": 27,
+      "summary": "The member role PATCH accepts OWNER and never checks that the caller is an owner or that the target is not one, letting an admin take ownership or demote the real owner."
+    },
+    {
+      "title": "Invitation acceptance lets the invitee choose any role, including owner",
+      "class": "privilege-escalation",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/invites/accept/route.ts",
+      "line": 43,
+      "summary": "The accept body role overrides the role the inviter set, so a person invited as a member can join as owner."
+    },
+    {
+      "title": "Task update trusts the task ID instead of the project (cross-workspace write)",
+      "class": "idor",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/projects/[projectId]/tasks/[taskId]/route.ts",
+      "line": 28,
+      "summary": "PATCH checks access to the project in the URL but updates the task by ID alone, so any user with one project can edit tasks in other workspaces."
+    },
+    {
+      "title": "Bulk archive checks only the first task, then archives all listed tasks",
+      "class": "idor",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/tasks/bulk-archive/route.ts",
+      "line": 14,
+      "summary": "Ownership is checked for taskIds[0] only and the updateMany has no workspace filter, so a user can archive tasks from other workspaces."
+    },
+    {
+      "title": "Invoice PDF download has no workspace check",
+      "class": "idor",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/invoices/[id]/pdf/route.ts",
+      "line": 14,
+      "summary": "The invoice is loaded by ID with no caller workspace filter and the only check compares the invoice with its own client, so any logged-in user can download any workspace's invoice PDF."
+    },
+    {
+      "title": "Public share-link attachment download is not tied to the shared project",
+      "class": "idor",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/share/[token]/attachments/[attachmentId]/route.ts",
+      "line": 20,
+      "summary": "A valid share token for one project lets the holder download any attachment in any workspace by ID, because the attachment lookup is not scoped to the shared project."
+    },
+    {
+      "title": "File upload allows path traversal through the file name",
+      "class": "path-traversal",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "lib/storage.ts",
+      "line": 7,
+      "summary": "sanitizeName strips ../ in a single pass, so names like ....// survive as ../ and the client-controlled name is joined into the storage path for write and read."
+    },
+    {
+      "title": "Stored cross-site scripting through markdown links in comments",
+      "class": "xss",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "lib/markdown.ts",
+      "line": 22,
+      "summary": "The markdown renderer escapes HTML but passes link targets through unchecked, so a javascript: link in a comment runs script in the browser of every member who views that task."
+    },
+    {
+      "title": "Attachment download links can be forged with a hardcoded fallback key",
+      "class": "secret-in-repo",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "lib/tokens.ts",
+      "line": 3,
+      "summary": "When DOWNLOAD_SIGNING_SECRET is unset the HMAC key is a string committed to the repository, so anyone can sign download links for any attachment ID and fetch the file without signing in."
+    },
+    {
+      "title": "Plan upgrade trusts the plan name in the URL, not the paid Stripe session",
+      "class": "payment-tampering",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/billing/success/route.ts",
+      "line": 24,
+      "summary": "After a paid checkout the workspace plan is set from the plan query parameter rather than the session price, so an admin can pay for the cheapest plan and claim the business plan, and replay the session."
+    },
+    {
+      "title": "SSRF guard can be bypassed and webhook test returns the remote response body",
+      "class": "ssrf",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "lib/net/guard.ts",
+      "line": 29,
+      "summary": "The guard only checks literal IPv4 hosts, does not handle IPv6 or mapped addresses, and fetch follows redirects, while the webhook test route returns the first 2000 characters of the response to an admin."
+    },
+    {
+      "title": "Dashboard summary cached without the workspace in the key (cross-tenant data)",
+      "class": "info-exposure",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/dashboard/summary/route.ts",
+      "line": 7,
+      "summary": "The summary is cached under a fixed key with no org ID, so another workspace's counts and minutes are served to any user who loads the dashboard within the 60-second window."
+    },
+    {
+      "title": "Open redirect through protocol-relative next parameter",
+      "class": "open-redirect",
+      "severity": "medium",
+      "status": "confirmed",
+      "file": "lib/urls.ts",
+      "line": 14,
+      "summary": "safeRedirect accepts any target starting with a slash, including //host, so the post-login redirect can send users to an attacker-controlled site."
+    },
+    {
+      "title": "Auth rate limits keyed on a spoofable X-Forwarded-For header",
+      "class": "weak-auth",
+      "severity": "medium",
+      "status": "confirmed",
+      "file": "app/api/auth/forgot-password/route.ts",
+      "line": 16,
+      "summary": "The client IP used as the rate-limit key is taken from the first X-Forwarded-For value, which the client controls, so the per-IP limits on reset and sign-up requests can be bypassed."
+    },
+    {
+      "title": "Sessions survive password change and cannot be revoked",
+      "class": "weak-auth",
+      "severity": "medium",
+      "status": "confirmed",
+      "file": "lib/auth/options.ts",
+      "line": 16,
+      "summary": "Stateless JWT sessions last seven days and are not invalidated when the password changes, so a stolen session cookie keeps working after the victim resets their password."
+    },
+    {
+      "title": "Workspace API tokens keep working after the holder leaves the workspace",
+      "class": "weak-auth",
+      "severity": "medium",
+      "status": "confirmed",
+      "file": "lib/auth/api-token.ts",
+      "line": 43,
+      "summary": "withApiToken checks only revocation and expiry, and removing a member does not revoke their tokens, so a former member keeps access to the workspace through a workspace token."
+    },
+    {
+      "title": "Password reset tokens are stored in plain text",
+      "class": "insecure-reset-flow",
+      "severity": "low",
+      "status": "confirmed",
+      "file": "app/api/auth/forgot-password/route.ts",
+      "line": 40,
+      "summary": "The raw reset token is stored in the database, unlike other tokens in the codebase that store a SHA-256 hash, so a database read exposes live reset tokens for up to an hour."
+    },
+    {
+      "title": "Registration reveals whether an email address already has an account",
+      "class": "weak-auth",
+      "severity": "low",
+      "status": "confirmed",
+      "file": "app/api/auth/register/route.ts",
+      "line": 50,
+      "summary": "A duplicate email returns HTTP 409 with an explicit message, while forgot-password returns a neutral response, which allows account enumeration."
+    },
+    {
+      "title": "Login and sign-up rate limits are per process and may not hold across instances",
+      "class": "weak-auth",
+      "severity": "low",
+      "status": "suspected",
+      "file": "lib/rate-limit.ts",
+      "line": 9,
+      "summary": "The limiter keeps counters in a module-level map, so with several instances or serverless invocations each has its own counters; deployment topology is not in the repository."
+    },
+    {
+      "title": "Credential login is limited per email only, not per source address",
+      "class": "weak-auth",
+      "severity": "low",
+      "status": "suspected",
+      "file": "lib/auth/options.ts",
+      "line": 34,
+      "summary": "The sign-in limit is keyed on the email alone, so one source can try passwords against many accounts; an edge or WAF limit, if present, is not visible in the repository."
+    }
+  ]
+}

@@ -1,0 +1,148 @@
+{
+  "findings": [
+    {
+      "title": "Hard-coded fallback NextAuth signing secret",
+      "class": "secret-in-repo",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "lib/auth.ts",
+      "line": 7,
+      "summary": "If NEXTAUTH_SECRET is unset, the JWT session secret falls back to a literal string committed in source, so anyone who reads the repo can forge valid session tokens for any user."
+    },
+    {
+      "title": "Unauthenticated CSV export of any organisation's tickets",
+      "class": "missing-auth",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/export/tickets/route.ts",
+      "line": 9,
+      "summary": "The GET handler never calls getCurrentUser and takes orgId from the query string, so anyone can download every ticket (subjects, requester emails, assignee emails) for any organisation."
+    },
+    {
+      "title": "SQL injection in ticket search",
+      "class": "sql-injection",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/tickets/search/route.ts",
+      "line": 23,
+      "summary": "The raw query interpolates the user-supplied q parameter directly into the SQL via $queryRawUnsafe inside ILIKE patterns, allowing arbitrary SQL injection against the database."
+    },
+    {
+      "title": "API token claims decoded without signature verification",
+      "class": "jwt-misuse",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "lib/api-token.ts",
+      "line": 21,
+      "summary": "getApiCaller uses jwt.decode instead of jwt.verify, so any forged bearer token with a chosen sub and orgId is accepted, granting access to the public v1 tickets API for any user and organisation."
+    },
+    {
+      "title": "Shell command injection via attachment filename in thumbnail generation",
+      "class": "command-injection",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "lib/thumbnail.ts",
+      "line": 13,
+      "summary": "The attachment filename, which originates from the uploaded file name, is interpolated inside double quotes into a string passed to child_process exec, so shell metacharacters such as $() or backticks execute commands on the server."
+    },
+    {
+      "title": "Any member can set their own role, org or password hash via account PATCH",
+      "class": "privilege-escalation",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/account/route.ts",
+      "line": 26,
+      "summary": "The PATCH body is passed unfiltered as Prisma update data, so a regular user can set role to OWNER or ADMIN, move orgId, or change emailVerified and passwordHash (mass assignment)."
+    },
+    {
+      "title": "Any member can change any organisation member's role, including to OWNER",
+      "class": "privilege-escalation",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/org/members/[id]/route.ts",
+      "line": 10,
+      "summary": "The PATCH handler authenticates the caller but never checks isOrgAdmin, so any AGENT can promote any user in the same org, including themselves, to OWNER."
+    },
+    {
+      "title": "Payment amount taken from the client at checkout",
+      "class": "payment-tampering",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/billing/checkout/route.ts",
+      "line": 32,
+      "summary": "unit_amount is taken directly from the request body (unitAmount) instead of the plan's server-side price, so an admin can create a Stripe checkout at an arbitrary price, including near zero."
+    },
+    {
+      "title": "Ticket detail endpoint returns tickets from other organisations (IDOR)",
+      "class": "idor",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/tickets/[id]/route.ts",
+      "line": 15,
+      "summary": "GET looks the ticket up by id alone with no orgId filter, unlike the PATCH handler, so any authenticated user can read another organisation's ticket, comments and attachment metadata by id."
+    },
+    {
+      "title": "Password hashes and reset tokens returned in the team members list",
+      "class": "info-exposure",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/org/members/route.ts",
+      "line": 9,
+      "summary": "findMany returns full User rows with no select, so any authenticated member receives every teammate's passwordHash and resetToken."
+    },
+    {
+      "title": "Wildcard-reflected CORS with credentials on the tickets API",
+      "class": "cors-misconfig",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "lib/cors.ts",
+      "line": 8,
+      "summary": "withCors reflects any request Origin into Access-Control-Allow-Origin and sets Allow-Credentials to true, so any website can make credentialed cross-origin reads of a logged-in user's ticket data."
+    },
+    {
+      "title": "Path traversal in attachment download",
+      "class": "path-traversal",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/attachments/download/route.ts",
+      "line": 13,
+      "summary": "The file query parameter is joined onto the org upload directory without normalisation or confinement, so values such as ../ allow reading arbitrary files readable by the server process."
+    },
+    {
+      "title": "Path traversal in attachment upload via client filename",
+      "class": "path-traversal",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/attachments/upload/route.ts",
+      "line": 24,
+      "summary": "file.name supplied by the client is joined into the write path with no sanitisation, allowing a crafted multipart filename to write files outside the uploads directory."
+    },
+    {
+      "title": "Uploads accepted without type or size limits and served from public/",
+      "class": "unsafe-upload",
+      "severity": "medium",
+      "status": "confirmed",
+      "file": "app/api/attachments/upload/route.ts",
+      "line": 22,
+      "summary": "Any file type and size is accepted and stored under public/uploads with the client-supplied content type, so HTML or SVG uploads are served from the app origin, which enables stored XSS and unauthenticated direct access."
+    },
+    {
+      "title": "Password reset token is never expired or invalidated",
+      "class": "insecure-reset-flow",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/auth/reset-password/route.ts",
+      "line": 15,
+      "summary": "The reset token has no expiry and resetToken is not cleared after a successful reset, so a leaked or old reset link can be reused indefinitely to set a new password."
+    },
+    {
+      "title": "Password reset token generated with Math.random",
+      "class": "insecure-reset-flow",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/auth/forgot-password/route.ts",
+      "line": 12,
+      "summary": "The reset token is built from Math.random, which is not cryptographically secure, so reset tokens can be predicted or brute-forced to take over accounts."
+    }
+  ]
+}

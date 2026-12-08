@@ -1,0 +1,196 @@
+{
+  "tool": "shipsafe",
+  "version": 1,
+  "findings": [
+    {
+      "title": "Anyone on the internet can download any workspace's ticket list and requester emails",
+      "class": "missing-auth",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/export/tickets/route.ts",
+      "line": 8,
+      "cwe": "CWE-306",
+      "summary": "GET takes orgId from the query string and queries tickets by it without calling getCurrentUser. The route is not in middleware.ts matcher, so nothing else checks the caller."
+    },
+    {
+      "title": "Any signed-in user can make themselves workspace owner or staff, or move into another workspace",
+      "class": "mass-assignment",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/account/route.ts",
+      "line": 24,
+      "cwe": "CWE-915",
+      "summary": "PATCH passes the raw parsed JSON body as Prisma update data. Fields such as role, isStaff, orgId, passwordHash and emailVerified are writable by the caller."
+    },
+    {
+      "title": "Anyone who reads the repository can forge a login session for any user when NEXTAUTH_SECRET is unset",
+      "class": "secret-in-repo",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "lib/auth.ts",
+      "line": 7,
+      "cwe": "CWE-798",
+      "summary": "The NextAuth signing and encryption secret falls back to a literal string committed in source. Whenever NEXTAUTH_SECRET is missing at runtime, the literal (beginning dskl…) is used to sign and encrypt session tokens."
+    },
+    {
+      "title": "Anyone can guess password-reset tokens and take over any account",
+      "class": "insecure-reset-flow",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/auth/forgot-password/route.ts",
+      "line": 12,
+      "cwe": "CWE-338",
+      "summary": "The reset token is built from two Math.random() calls, which are not cryptographically secure. The token alone authorises a password change in reset-password, so a predicted token takes over the account."
+    },
+    {
+      "title": "Anyone can forge a public API token for any user and act as them",
+      "class": "jwt-misuse",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "lib/api-token.ts",
+      "line": 21,
+      "cwe": "CWE-347",
+      "summary": "getApiCaller uses jwt.decode, which does not check the signature, then looks up the user by the unverified sub and orgId claims. An attacker with a target's user id and workspace id can build a token for that account, and those ids are exposed by other endpoints."
+    },
+    {
+      "title": "Any signed-in user can run shell commands on the server by naming an uploaded file",
+      "class": "command-injection",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "lib/thumbnail.ts",
+      "line": 13,
+      "cwe": "CWE-78",
+      "summary": "The attachment filename, which comes from the multipart upload and is stored unchanged, is placed inside double quotes in a shell string run by exec. $(...) and backticks in the name are expanded by the shell."
+    },
+    {
+      "title": "Any signed-in user can read any ticket in any workspace",
+      "class": "idor",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/tickets/[id]/route.ts",
+      "line": 15,
+      "cwe": "CWE-639",
+      "summary": "GET loads the ticket with findUnique on the request id only. It never compares ticket.orgId to user.orgId, unlike the PATCH and comments routes in the same project."
+    },
+    {
+      "title": "Any signed-in user can read other workspaces' data through the ticket search box",
+      "class": "sql-injection",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/tickets/search/route.ts",
+      "line": 19,
+      "cwe": "CWE-89",
+      "summary": "The q query parameter is interpolated into SQL with $queryRawUnsafe. Only orgId is passed as a bound parameter. A UNION payload in q can read any table, including password hashes."
+    },
+    {
+      "title": "Any agent can promote themselves or anyone else to owner",
+      "class": "privilege-escalation",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/org/members/[id]/route.ts",
+      "line": 19,
+      "cwe": "CWE-269",
+      "summary": "PATCH checks only that the caller is signed in, then updates the role of any member of the same org. It does not check that the caller is an OWNER or ADMIN, and the role value may be OWNER."
+    },
+    {
+      "title": "Any signed-in user can read any file on the server",
+      "class": "path-traversal",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/attachments/download/route.ts",
+      "line": 13,
+      "cwe": "CWE-22",
+      "summary": "The file query parameter is joined onto the uploads path with path.join, which resolves ../ segments. No basename or containment check runs, so the read can leave the org folder and reach other workspaces' files or server files such as .env."
+    },
+    {
+      "title": "Any signed-in user can write files to arbitrary server paths through an upload filename",
+      "class": "path-traversal",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/attachments/upload/route.ts",
+      "line": 24,
+      "cwe": "CWE-22",
+      "summary": "writeFile uses path.join(dir, file.name), where file.name is the client-supplied multipart filename. A name containing ../ writes outside the org folder, and this could overwrite application files."
+    },
+    {
+      "title": "Any signed-in user can host HTML and scripts on the app's own domain, readable without logging in",
+      "class": "unsafe-upload",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/attachments/upload/route.ts",
+      "line": 22,
+      "cwe": "CWE-434",
+      "summary": "Uploads go to public/uploads, which Next.js serves as static files to anyone with the URL, bypassing the login check in the download route. The content type is taken from the client, there is no size limit, and an uploaded HTML or SVG file runs script on the app origin."
+    },
+    {
+      "title": "Any team member can read every member's password hash and live password-reset token",
+      "class": "info-exposure",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/org/members/route.ts",
+      "line": 9,
+      "cwe": "CWE-200",
+      "summary": "findMany has no select, so every User column is returned, including passwordHash and resetToken. Any signed-in member can therefore read a live reset token for any teammate and reset that teammate's password."
+    },
+    {
+      "title": "Any organisation admin can pay any amount for a plan",
+      "class": "payment-tampering",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/billing/checkout/route.ts",
+      "line": 32,
+      "cwe": "CWE-472",
+      "summary": "unit_amount is Number(unitAmount) from the request body. The plan's pricePerSeat in lib/plans.ts is never used for the charge, so the admin chooses the price. The webhook then applies the plan named in metadata."
+    },
+    {
+      "title": "Password reset links never expire and keep working after they are used",
+      "class": "insecure-reset-flow",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/auth/reset-password/route.ts",
+      "line": 20,
+      "cwe": "CWE-640",
+      "summary": "The schema has no reset expiry, and the update sets only passwordHash, leaving resetToken in place. A reset link stays valid indefinitely and can be reused, including after the owner has changed the password."
+    },
+    {
+      "title": "Ticket API accepts credentialed requests from any origin",
+      "class": "cors-misconfig",
+      "severity": "medium",
+      "status": "confirmed",
+      "file": "lib/cors.ts",
+      "line": 9,
+      "cwe": "CWE-942",
+      "summary": "withCors copies any request Origin into Access-Control-Allow-Origin and sets Allow-Credentials to true, on the ticket routes that return user data. The default SameSite=Lax session cookie limits practical exploitation to same-site origins, such as a compromised subdomain."
+    },
+    {
+      "title": "Attachment thumbnails are public files that anyone with the link can open",
+      "class": "info-exposure",
+      "severity": "medium",
+      "status": "confirmed",
+      "file": "lib/thumbnail.ts",
+      "line": 7,
+      "cwe": "CWE-200",
+      "summary": "Thumbnails of private attachments are written under public/thumbs and returned as static URLs. Those URLs bypass the authenticated routes, so anyone who knows the org id and filename can view the preview."
+    },
+    {
+      "title": "Sign-up reveals which email addresses already have an account",
+      "class": "info-exposure",
+      "severity": "low",
+      "status": "confirmed",
+      "file": "app/api/auth/register/route.ts",
+      "line": 19,
+      "cwe": "CWE-204",
+      "summary": "A duplicate email returns 409 with the message that the account exists, which differs from the success response, so anyone can test whether an address has an account."
+    },
+    {
+      "title": "Login and reset endpoints appear to have no rate limiting",
+      "class": "weak-auth",
+      "severity": "low",
+      "status": "suspected",
+      "file": "lib/auth.ts",
+      "line": 17,
+      "cwe": "CWE-307",
+      "summary": "No limiter exists in the code for the credentials authorize function, or for the reset endpoints. Not confirmed because a proxy, CDN or host may apply limits that are not in this project."
+    }
+  ]
+}

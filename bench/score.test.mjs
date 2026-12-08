@@ -183,3 +183,60 @@ test('validateFixture reports missing files, bad lines, collisions and hints', (
     fx.cleanup();
   }
 });
+
+const shared = {
+  fixture: 'demo',
+  findings: [
+    { id: 'R-01', class: 'firebase-rules-permissive', severity: 'high', cwe: 'CWE-285', title: 'orders', why: 'w',
+      files: ['firestore.rules'], lines: [20, 28] },
+    { id: 'R-02', class: 'privilege-escalation', also_accept: ['firebase-rules-permissive'], severity: 'critical',
+      cwe: 'CWE-269', title: 'users', why: 'w', files: ['firestore.rules', 'src/Profile.tsx'], lines: [8, 12] },
+  ],
+  traps: [],
+};
+const scoreShared = (findings) => scoreReport(shared, { findings }, { taxonomy });
+
+test('the reported line picks between two bugs of one class in one file', () => {
+  const r = scoreShared([{ class: 'firebase-rules-permissive', file: 'firestore.rules', line: 10 }]);
+  assert.deepEqual(r.found, ['R-02']);
+  const both = scoreShared([
+    { class: 'firebase-rules-permissive', file: 'firestore.rules', line: 22 },
+    { class: 'firebase-rules-permissive', file: 'firestore.rules', line: 9 },
+  ]);
+  assert.deepEqual(both.found.sort(), ['R-01', 'R-02']);
+});
+
+test('two reports on the same lines are one finding and a duplicate', () => {
+  const r = scoreShared([
+    { class: 'firebase-rules-permissive', file: 'firestore.rules', line: 22 },
+    { class: 'firebase-rules-permissive', file: 'firestore.rules', line: 25 },
+  ]);
+  assert.deepEqual(r.found, ['R-01']);
+  assert.equal(r.duplicates.length, 1);
+});
+
+test('without a line, each report takes the next uncredited bug', () => {
+  const r = scoreShared([
+    { class: 'firebase-rules-permissive', file: 'firestore.rules' },
+    { class: 'firebase-rules-permissive', file: 'firestore.rules' },
+  ]);
+  assert.deepEqual(r.found.sort(), ['R-01', 'R-02']);
+});
+
+test('validateFixture allows a shared class and file only when the line ranges are disjoint', () => {
+  const files = { 'firestore.rules': Array(40).fill('x').join('\n'), 'src/Profile.tsx': 'x\n', 'ok.ts': 'x\n' };
+  const spec = { ...structuredClone(shared), traps: [{ id: 'R-T1', class: 'xss', title: 't', why_safe: 's', files: ['ok.ts'] }] };
+  const good = makeFixture(spec, files);
+  try {
+    assert.deepEqual(validateFixture(good.dir, taxonomy), []);
+  } finally {
+    good.cleanup();
+  }
+  spec.findings[1].lines = [8, 22];
+  const bad = makeFixture(spec, files);
+  try {
+    assert.match(validateFixture(bad.dir, taxonomy).join('\n'), /cannot be told apart by line/);
+  } finally {
+    bad.cleanup();
+  }
+});

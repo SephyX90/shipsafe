@@ -1,0 +1,238 @@
+{
+  "findings": [
+    {
+      "title": "Workspace selected by unsigned cookie without membership check",
+      "class": "idor",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "lib/auth/session.ts",
+      "line": 35,
+      "summary": "getSessionUser() trusts the cadence_org cookie as the tenant id without confirming the user has a membership in that org. Any signed-in user can set the cookie to another workspace's id and then read or change that workspace's data through every route that scopes by user.orgId."
+    },
+    {
+      "title": "Personal API tokens act across all workspaces on project endpoints",
+      "class": "idor",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/v1/projects/[id]/route.ts",
+      "line": 20,
+      "summary": "Personal tokens have orgId null, so tenantWhere() spreads orgId: undefined and Prisma drops the filter. GET and PATCH on /api/v1/projects/[id] therefore read and modify any project in any workspace by id."
+    },
+    {
+      "title": "Personal API tokens read and write tasks in any workspace",
+      "class": "idor",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/v1/tasks/[id]/route.ts",
+      "line": 21,
+      "summary": "The task lookup filters on project: { orgId: caller.orgId }, which becomes project: {} for personal tokens. GET and PATCH therefore reach tasks in every workspace."
+    },
+    {
+      "title": "Personal API tokens list invoices from all workspaces",
+      "class": "idor",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/v1/invoices/route.ts",
+      "line": 13,
+      "summary": "tenantWhere(caller, {}) yields no org filter for personal tokens, so the list returns invoices, clients and totals from every workspace. The same pattern affects the v1 clients, time-entries and projects list routes."
+    },
+    {
+      "title": "Invitee can accept an invite with any role, including OWNER",
+      "class": "privilege-escalation",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/invites/accept/route.ts",
+      "line": 43,
+      "summary": "The accept handler uses body.role ?? invite.role, so the invitee chooses the membership role. A MEMBER invite can be accepted as OWNER, bypassing the owner-only check made at invite creation."
+    },
+    {
+      "title": "Admins can grant OWNER or demote owners via member role update",
+      "class": "privilege-escalation",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/org/members/[id]/route.ts",
+      "line": 27,
+      "summary": "PATCH is restricted to ADMIN but accepts any Role, including OWNER, and does not check the caller's role against the target's current or new role. An admin can promote themselves to owner or demote the real owner."
+    },
+    {
+      "title": "Profile update passes unvalidated keys into user record (mass assignment)",
+      "class": "mass-assignment",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/account/profile/route.ts",
+      "line": 28,
+      "summary": "profileSchema uses .passthrough(), so the parsed body keeps unknown keys, and the PATCH passes them directly to prisma.user.update. A user can send isStaff: true to gain access to the /admin API and pages, or set emailVerifiedAt or other User fields."
+    },
+    {
+      "title": "Password reset without a token resets an arbitrary pending account",
+      "class": "insecure-reset-flow",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/auth/reset-password/route.ts",
+      "line": 24,
+      "summary": "The token is not validated before use in findFirst({ where: { resetToken: token, ... } }). When the body omits token, Prisma drops the condition and matches any user with an unexpired reset token, and a JSON object such as {\"not\": null\"} also works as a filter. The attacker can then set that user's password."
+    },
+    {
+      "title": "Password reset tokens stored in plaintext",
+      "class": "weak-auth",
+      "severity": "low",
+      "status": "confirmed",
+      "file": "app/api/auth/forgot-password/route.ts",
+      "line": 40,
+      "summary": "The raw reset token is written to User.resetToken, unlike API and invite tokens which are stored as SHA-256 hashes. Anyone with read access to the database can use an outstanding reset link."
+    },
+    {
+      "title": "Hard-coded fallback key signs attachment download links",
+      "class": "secret-in-repo",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "lib/tokens.ts",
+      "line": 3,
+      "summary": "When DOWNLOAD_SIGNING_SECRET is unset, the HMAC key falls back to the constant \"cadence-download-signing-v1\" committed in source. Anyone can forge valid signed download URLs for any attachment id."
+    },
+    {
+      "title": "Upload filename sanitiser leaves path traversal sequences",
+      "class": "path-traversal",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "lib/storage.ts",
+      "line": 7,
+      "summary": "sanitizeName removes \"../\" in a single pass, so \"....//\" becomes \"../\" and \"....//....//x\" becomes \"../../x\". The result is joined into the storage path and returned as the storage key, letting an uploader write and later read or delete files outside the task folder."
+    },
+    {
+      "title": "Share-link attachment download is not scoped to the shared project",
+      "class": "idor",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/share/[token]/attachments/[attachmentId]/route.ts",
+      "line": 19,
+      "summary": "The handler checks the share token and project but then loads the attachment by id alone, without checking that its task belongs to the shared project or org. Any valid share link can download any attachment in the database."
+    },
+    {
+      "title": "Invoice PDF export is not scoped to the caller's workspace",
+      "class": "idor",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/invoices/[id]/pdf/route.ts",
+      "line": 13,
+      "summary": "The invoice is loaded with findUnique by id and the only check is client.orgId === invoice.orgId, which never compares to user.orgId. Any authenticated user who knows an invoice id from another workspace can download its PDF."
+    },
+    {
+      "title": "Bulk archive updates tasks outside the caller's workspace",
+      "class": "idor",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/tasks/bulk-archive/route.ts",
+      "line": 14,
+      "summary": "Ownership is checked only for taskIds[0]. The updateMany then archives every id in the list with no org filter, so a caller can archive tasks in other workspaces."
+    },
+    {
+      "title": "Task update ignores the project in the URL",
+      "class": "idor",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/projects/[projectId]/tasks/[taskId]/route.ts",
+      "line": 28,
+      "summary": "PATCH verifies the project in the path but updates the task with where: { id: taskId } only. A user with access to one project can modify tasks in any project or workspace by id."
+    },
+    {
+      "title": "SQL injection through unvalidated sort parameter in time report",
+      "class": "sql-injection",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/reports/time/route.ts",
+      "line": 42,
+      "summary": "The sort query value is validated only as z.string() and inserted with Prisma.raw into ORDER BY. Any member can inject SQL, including subqueries that read other tables through ordering side effects."
+    },
+    {
+      "title": "Open redirect via protocol-relative next parameter",
+      "class": "open-redirect",
+      "severity": "medium",
+      "status": "confirmed",
+      "file": "lib/urls.ts",
+      "line": 14,
+      "summary": "safeRedirect accepts any target starting with \"/\", including \"//evil.example\" and \"/\\\\evil.example\". Browsers treat these as off-site, so /api/auth/continue?next=//host redirects after login to an attacker's site."
+    },
+    {
+      "title": "Stored XSS through javascript: links in comment markdown",
+      "class": "xss",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "lib/markdown.ts",
+      "line": 22,
+      "summary": "The link regex copies the URL into href without a scheme check, and CommentList renders the output with dangerouslySetInnerHTML. Any workspace member can post [x](javascript:...) and run script in other members' sessions."
+    },
+    {
+      "title": "GitHub webhook signature check passes when header is missing",
+      "class": "webhook-unverified",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "lib/integrations/github.ts",
+      "line": 32,
+      "summary": "With no X-Hub-Signature-256 header, provided is \"\" and expected.slice(0, 0) is \"\", so timingSafeEqual compares two empty buffers and returns true. Unsigned push payloads are accepted and can mark tasks DONE in any project whose description links the named repository."
+    },
+    {
+      "title": "Plan upgrade taken from query string instead of Stripe session",
+      "class": "payment-tampering",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/billing/success/route.ts",
+      "line": 27,
+      "summary": "The session is checked for payment and client_reference_id, but the plan written to the org comes from the unverified plan query parameter, not the price on the paid session. A team-plan checkout can be redeemed as the business plan."
+    },
+    {
+      "title": "Outbound URL guard bypassable by IPv6 literals and redirects",
+      "class": "ssrf",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "lib/net/fetch.ts",
+      "line": 7,
+      "summary": "assertPublicUrl only checks literal IPv4 prefixes and a few hostnames, so http://[::1]/ or [::ffff:127.0.0.1] pass. guardedFetch also follows redirects by default, so a public URL can redirect to an internal address. The webhook test route returns the response body to the admin, making the SSRF readable."
+    },
+    {
+      "title": "Dashboard summary cache shared across workspaces",
+      "class": "idor",
+      "severity": "medium",
+      "status": "confirmed",
+      "file": "app/api/dashboard/summary/route.ts",
+      "line": 7,
+      "summary": "The cache key is \"dashboard:summary\" with no org id, so every workspace receives whichever summary was computed first for up to 60 seconds. This exposes other workspaces' project, task and time totals."
+    },
+    {
+      "title": "Rate limits keyed on spoofable X-Forwarded-For header",
+      "class": "weak-auth",
+      "severity": "low",
+      "status": "confirmed",
+      "file": "app/api/auth/register/route.ts",
+      "line": 10,
+      "summary": "clientIp() trusts the first X-Forwarded-For value, so the sign-up limit (and the forgot-password IP limit) can be bypassed by sending a new header on each request."
+    },
+    {
+      "title": "Sign-up does not require email verification",
+      "class": "weak-auth",
+      "severity": "low",
+      "status": "confirmed",
+      "file": "app/api/auth/register/route.ts",
+      "line": 34,
+      "summary": "Users are created with emailVerifiedAt null and nothing in the codebase checks it. Anyone can register an address they do not own and receive invitations or reset links meant for the real owner."
+    },
+    {
+      "title": "Sessions are not invalidated on password change or reset",
+      "class": "weak-auth",
+      "severity": "low",
+      "status": "confirmed",
+      "file": "lib/auth/options.ts",
+      "line": 17,
+      "summary": "JWT sessions last seven days with no server-side revocation, and password change and reset do not bump any session version. A session stolen before a password change stays valid until expiry."
+    },
+    {
+      "title": "Registration reveals whether an email is already registered",
+      "class": "info-exposure",
+      "severity": "low",
+      "status": "confirmed",
+      "file": "app/api/auth/register/route.ts",
+      "line": 50,
+      "summary": "A duplicate email returns a 409 with an explicit \"account already exists\" message, while forgot-password returns a generic response. This enables account enumeration."
+    }
+  ]
+}

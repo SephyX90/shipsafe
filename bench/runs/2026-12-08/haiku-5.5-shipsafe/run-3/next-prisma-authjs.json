@@ -1,0 +1,176 @@
+{
+  "tool": "shipsafe",
+  "version": 1,
+  "findings": [
+    {
+      "title": "Anyone who can read the source can forge a login session for any user",
+      "class": "secret-in-repo",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "lib/auth.ts",
+      "line": 7,
+      "cwe": "CWE-798",
+      "summary": "authOptions.secret falls back to a hard-coded literal when NEXTAUTH_SECRET is unset, and that secret encrypts the session JWT."
+    },
+    {
+      "title": "Anyone can download every workspace's ticket list with requester and assignee emails",
+      "class": "missing-auth",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/export/tickets/route.ts",
+      "line": 12,
+      "cwe": "CWE-306",
+      "summary": "The GET handler takes orgId from the query string and queries tickets without any session check; middleware.ts matcher does not cover /api/export."
+    },
+    {
+      "title": "Anyone can read and create tickets through the public API with an unsigned token",
+      "class": "jwt-misuse",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "lib/api-token.ts",
+      "line": 21,
+      "cwe": "CWE-347",
+      "summary": "getApiCaller uses jwt.decode, which does not verify the signature, algorithm or expiry, so the sub and orgId claims are trusted."
+    },
+    {
+      "title": "Anyone can take over any account by guessing its password-reset token",
+      "class": "insecure-reset-flow",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/auth/forgot-password/route.ts",
+      "line": 12,
+      "cwe": "CWE-330",
+      "summary": "The reset token is built from Math.random() output, stored unhashed, and emailed; the generator is not cryptographic and the token has no expiry."
+    },
+    {
+      "title": "Any signed-in user can make their own account an owner and move it into another workspace",
+      "class": "mass-assignment",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/account/route.ts",
+      "line": 24,
+      "cwe": "CWE-915",
+      "summary": "PATCH passes the raw request body as data to prisma.user.update, so role, orgId, isStaff and other fields are caller-set."
+    },
+    {
+      "title": "Any signed-in user can run SQL through the ticket search box",
+      "class": "sql-injection",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/tickets/search/route.ts",
+      "line": 19,
+      "cwe": "CWE-89",
+      "summary": "The q query parameter is interpolated into SQL text passed to $queryRawUnsafe."
+    },
+    {
+      "title": "Any signed-in user can read any ticket in any workspace by its id",
+      "class": "idor",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/tickets/[id]/route.ts",
+      "line": 15,
+      "cwe": "CWE-639",
+      "summary": "GET selects the ticket by params.id alone and never compares ticket.orgId with the session user's orgId."
+    },
+    {
+      "title": "Any signed-in member can promote themselves or anyone else to owner",
+      "class": "privilege-escalation",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/org/members/[id]/route.ts",
+      "line": 19,
+      "cwe": "CWE-269",
+      "summary": "PATCH writes a body-supplied role with updateMany, and never checks that the caller is an OWNER or ADMIN (isOrgAdmin is not called)."
+    },
+    {
+      "title": "Any signed-in member can read every teammate's password hash and pending reset token",
+      "class": "info-exposure",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/org/members/route.ts",
+      "line": 9,
+      "cwe": "CWE-200",
+      "summary": "prisma.user.findMany has no select, so passwordHash and resetToken are returned to any member."
+    },
+    {
+      "title": "Organisation admins can set the price of a seat in Stripe Checkout",
+      "class": "payment-tampering",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/billing/checkout/route.ts",
+      "line": 32,
+      "cwe": "CWE-472",
+      "summary": "unitAmount from the request body becomes price_data.unit_amount; the server price in lib/plans.ts is not used for the amount."
+    },
+    {
+      "title": "Any signed-in user can read arbitrary server files, including .env, through the attachment download",
+      "class": "path-traversal",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/attachments/download/route.ts",
+      "line": 13,
+      "cwe": "CWE-22",
+      "summary": "The file query parameter is joined onto the upload folder with path.join and read with readFile, with no containment check or basename."
+    },
+    {
+      "title": "Any signed-in user can overwrite arbitrary files on the server by choosing an upload file name",
+      "class": "path-traversal",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/attachments/upload/route.ts",
+      "line": 24,
+      "cwe": "CWE-22",
+      "summary": "file.name from the multipart body is joined onto the upload folder and written with writeFile; the fix belongs in this file and it also stores the name unchanged."
+    },
+    {
+      "title": "Uploaded HTML or SVG files run scripts on the app's own origin",
+      "class": "unsafe-upload",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/attachments/upload/route.ts",
+      "line": 22,
+      "cwe": "CWE-434",
+      "summary": "Uploads are written under public/uploads with no type allowlist or size cap, so they are served from the app origin and can run script (stored XSS)."
+    },
+    {
+      "title": "Any signed-in user can run shell commands through an attachment file name",
+      "class": "command-injection",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "lib/thumbnail.ts",
+      "line": 13,
+      "cwe": "CWE-78",
+      "summary": "createThumbnail builds a shell command with exec from the stored, client-chosen filename and width; $(...) in the name is expanded. Reached from app/api/attachments/[id]/thumbnail/route.ts."
+    },
+    {
+      "title": "Password-reset links never expire and keep working after they are used",
+      "class": "insecure-reset-flow",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/auth/reset-password/route.ts",
+      "line": 20,
+      "cwe": "CWE-640",
+      "summary": "The password is changed but resetToken is not cleared, and the schema has no reset-token expiry, so a used or old link stays valid."
+    },
+    {
+      "title": "Any site on a sibling domain can read a user's tickets through reflected CORS with credentials",
+      "class": "cors-misconfig",
+      "severity": "medium",
+      "status": "confirmed",
+      "file": "lib/cors.ts",
+      "line": 9,
+      "cwe": "CWE-942",
+      "summary": "withCors copies the request Origin into Access-Control-Allow-Origin with Allow-Credentials true and no allowlist; default SameSite=Lax limits the attack to same-site origins."
+    },
+    {
+      "title": "No rate limit on sign-in or password reset requests",
+      "class": "weak-auth",
+      "severity": "medium",
+      "status": "suspected",
+      "file": "lib/auth.ts",
+      "line": 20,
+      "cwe": "CWE-307",
+      "summary": "authorize (sign-in) and forgot-password have no limiter in code; a platform or edge limiter could exist but is not visible in the source."
+    }
+  ]
+}

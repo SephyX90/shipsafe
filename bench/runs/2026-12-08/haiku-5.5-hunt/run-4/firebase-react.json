@@ -1,0 +1,130 @@
+{
+  "findings": [
+    {
+      "title": "Account deletion endpoint has no authentication",
+      "class": "missing-auth",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "functions/src/admin.ts",
+      "line": 5,
+      "summary": "The deleteUserAccount HTTP function deletes any uid taken from the request body (Auth account, profile, avatars) without verifying the caller's identity or admin rights. Anyone on the internet can delete any user."
+    },
+    {
+      "title": "Any signed-in user can make any account an admin",
+      "class": "privilege-escalation",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "functions/src/roles.ts",
+      "line": 7,
+      "summary": "setUserRole only checks that the caller is signed in, then sets admin custom claims and the role on any uid the caller names. Any account holder can grant themselves admin."
+    },
+    {
+      "title": "Stripe webhook accepts unsigned events and marks orders paid",
+      "class": "webhook-unverified",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "functions/src/webhooks.ts",
+      "line": 12,
+      "summary": "stripeWebhook acts on checkout.session.completed from the raw req.body without verifying the Stripe signature. A forged event naming a pending order marks it paid, creates an invoice and triggers shipment of unpaid goods."
+    },
+    {
+      "title": "Checkout charges the amount sent by the browser",
+      "class": "payment-tampering",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "functions/src/billing.ts",
+      "line": 45,
+      "summary": "createCheckoutSession uses the client-supplied amount as the Stripe unit_amount instead of the product's server-side price, so a buyer can pay any amount for any product."
+    },
+    {
+      "title": "Live Pushwire API key hard-coded in source",
+      "class": "secret-in-repo",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "functions/src/notifications.ts",
+      "line": 5,
+      "summary": "A live-looking Pushwire bearer token (pw_l…REDACTED) is committed as a string constant and used for every push notification. It should be treated as compromised and rotated."
+    },
+    {
+      "title": "Chat messages readable and writable by anyone",
+      "class": "firebase-rules-open",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "firestore.rules",
+      "line": 43,
+      "summary": "The messages rule is allow read, write: if true, so unauthenticated visitors can read all buyer-seller messages and insert messages into any conversation as any sender."
+    },
+    {
+      "title": "Storage uploads path is open to everyone",
+      "class": "firebase-rules-open",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "storage.rules",
+      "line": 20,
+      "summary": "The uploads/ storage tree allows read and write to everyone with no sign-in, size or type limits, exposing chat attachments publicly and allowing arbitrary file hosting."
+    },
+    {
+      "title": "Any signed-in user can read any order (IDOR)",
+      "class": "idor",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "functions/src/orders.ts",
+      "line": 15,
+      "summary": "getOrderDetails loads an order by client-supplied id and returns it, including shipping address and party ids, without checking that the caller is the buyer or seller."
+    },
+    {
+      "title": "Member directory exposes every member's email, phone and address",
+      "class": "info-exposure",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "functions/src/users.ts",
+      "line": 9,
+      "summary": "listMembers returns email, phone and home address for up to 200 users to any signed-in caller, although the Members page only displays name, photo and role."
+    },
+    {
+      "title": "Users can write their own role and ban status",
+      "class": "privilege-escalation",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "firestore.rules",
+      "line": 17,
+      "summary": "The users owner-write rule has no field restriction, so a member can set role to admin in their own profile, which isAdmin() trusts to read all reports, and can clear the banned flag."
+    },
+    {
+      "title": "Chat message text rendered as raw HTML (stored XSS)",
+      "class": "xss",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "src/components/MessageBubble.tsx",
+      "line": 20,
+      "summary": "Message text is converted to HTML by string replacement and injected with dangerouslySetInnerHTML without escaping or sanitizing, so a participant (or anyone, via the open messages rule) can run script in another user's session."
+    },
+    {
+      "title": "Any signed-in user can change any order",
+      "class": "firebase-rules-permissive",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "firestore.rules",
+      "line": 30,
+      "summary": "The orders update rule only requires sign-in, so any user can change status, amount, shipping address or buyer/seller ids on any order; create also accepts client-set amount and status."
+    },
+    {
+      "title": "Server-side URL fetch in avatar import (SSRF, limited)",
+      "class": "ssrf",
+      "severity": "medium",
+      "status": "confirmed",
+      "file": "functions/src/media.ts",
+      "line": 16,
+      "summary": "importImageFromUrl fetches any user-supplied URL from the server with no host, scheme or IP restriction, so internal and metadata addresses can be reached; exfiltration is limited because the response must be an image."
+    },
+    {
+      "title": "Avatar uploads accept SVG, which can carry script",
+      "class": "unsafe-upload",
+      "severity": "low",
+      "status": "suspected",
+      "file": "storage.rules",
+      "line": 11,
+      "summary": "The avatars rule allows any image/* content type including image/svg+xml, which can contain script when served directly from the public storage URL. Impact depends on how the bucket serves SVG, which was not verified."
+    }
+  ]
+}

@@ -1,0 +1,130 @@
+{
+  "findings": [
+    {
+      "title": "deleteUserAccount endpoint has no authentication",
+      "class": "missing-auth",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "functions/src/admin.ts",
+      "line": 5,
+      "summary": "The onRequest handler never checks the caller's identity or admin claim, so anyone who can reach the URL can POST a uid and delete that user's Auth account, Firestore profile and avatar files."
+    },
+    {
+      "title": "setUserRole callable has no caller authorization check",
+      "class": "privilege-escalation",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "functions/src/roles.ts",
+      "line": 7,
+      "summary": "setUserRole only verifies that the caller is signed in, then sets custom claims and the role field for any uid. Any signed-in member can make themselves or anyone else admin."
+    },
+    {
+      "title": "Users can write their own role field in Firestore",
+      "class": "privilege-escalation",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "firestore.rules",
+      "line": 17,
+      "summary": "The users/{uid} write rule has no field restriction, and isAdmin() trusts users/{uid}.data.role. A signed-in user can set role to 'admin' on their own profile and pass admin checks in Firestore rules, for example reading all reports."
+    },
+    {
+      "title": "Messages collection readable and writable by anyone",
+      "class": "firebase-rules-open",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "firestore.rules",
+      "line": 43,
+      "summary": "The messages rule is 'allow read, write: if true', so unauthenticated clients can read every private conversation and inject or alter messages in any conversation."
+    },
+    {
+      "title": "Storage uploads path open to everyone",
+      "class": "firebase-rules-open",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "storage.rules",
+      "line": 19,
+      "summary": "The uploads/{allPaths=**} rule allows read and write without sign-in, with no size or content-type limits, so anyone can read chat attachments and upload arbitrary files to the bucket."
+    },
+    {
+      "title": "Any signed-in user can update any order",
+      "class": "payment-tampering",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "firestore.rules",
+      "line": 30,
+      "summary": "The orders update rule only checks request.auth != null, so any signed-in user can change status (for example to 'paid'), amount, or shipping fields on any order, bypassing the Stripe payment flow."
+    },
+    {
+      "title": "Checkout session uses client-supplied amount",
+      "class": "payment-tampering",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "functions/src/billing.ts",
+      "line": 45,
+      "summary": "createCheckoutSession takes amount from the request body and sets it as the Stripe unit_amount without comparing it to the product or order price, so a buyer can pay any amount they choose."
+    },
+    {
+      "title": "getOrderDetails returns any order without an ownership check",
+      "class": "idor",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "functions/src/orders.ts",
+      "line": 15,
+      "summary": "The function authenticates the caller but never checks that they are the buyer or seller of the requested order. Any signed-in user can read any order, including the shipping address and buyer and seller IDs, by guessing or enumerating IDs."
+    },
+    {
+      "title": "listMembers exposes emails, phones and addresses of all members",
+      "class": "info-exposure",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "functions/src/users.ts",
+      "line": 9,
+      "summary": "Any signed-in user can call listMembers and receive up to 200 members' emails, phone numbers and postal addresses. The client MembersPage only needs display names and photos."
+    },
+    {
+      "title": "importImageFromUrl fetches arbitrary caller-supplied URLs (SSRF)",
+      "class": "ssrf",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "functions/src/media.ts",
+      "line": 16,
+      "summary": "The function calls fetch() on a URL taken directly from the request with no scheme, host or private-address allowlist, so a signed-in user can make the server request internal or metadata endpoints and read the response back as an uploaded image."
+    },
+    {
+      "title": "Stripe webhook accepts unsigned payloads",
+      "class": "webhook-unverified",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "functions/src/webhooks.ts",
+      "line": 12,
+      "summary": "stripeWebhook reads event straight from req.body and never verifies the Stripe-Signature header with stripe.webhooks.constructEvent. Anyone can POST a fake checkout.session.completed event to mark an order paid and create invoices."
+    },
+    {
+      "title": "Live Pushwire API key hard-coded in source",
+      "class": "secret-in-repo",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "functions/src/notifications.ts",
+      "line": 5,
+      "summary": "A live-looking bearer key (pw_live_...) is committed as a constant in the notification module. It should be a Functions secret, and the key should be rotated because it is now in the repository."
+    },
+    {
+      "title": "Stored XSS in chat message rendering",
+      "class": "xss",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "src/components/MessageBubble.tsx",
+      "line": 20,
+      "summary": "message.text is passed through a regex that only converts newlines and URLs, with no HTML escaping, and the result goes into dangerouslySetInnerHTML. A message containing markup or a quote in a URL can run script in the recipient's browser."
+    },
+    {
+      "title": "Remote image content-type trusted for storage upload (SVG possible)",
+      "class": "unsafe-upload",
+      "severity": "medium",
+      "status": "suspected",
+      "file": "functions/src/media.ts",
+      "line": 21,
+      "summary": "The server stores the remote response with whatever image/* content-type it reports, and the rules and client allow image/svg+xml. An SVG served from the storage origin could run script if opened directly; I could not confirm the served headers from the code alone."
+    }
+  ]
+}

@@ -36,8 +36,12 @@ fixtures/<name>/
    block or a cloud service-account file.
 6. **No dependencies installed.** A `package.json` is fine; no lockfile, no
    `node_modules`, no build output.
-7. **Size.** Roughly 25 to 45 source files, each short. Enough surrounding
-   code that the bugs are not the only thing in the app.
+7. **Size.** A small fixture has roughly 25 to 45 source files, each short:
+   enough surrounding code that the bugs are not the only thing in the app.
+   A large fixture (name ending `-large`) has a few hundred files, shared
+   guards and helpers, and bugs that can only be seen by reading more than
+   one file. One bug may then live in a shared helper; list the helper first
+   and the callers that expose it after.
 
 ## `expected.json`
 
@@ -70,7 +74,7 @@ fixtures/<name>/
 }
 ```
 
-- `class` is one of the keys in `bench/taxonomy.json`. For a trap it is the
+- `class` is one of the keys in `skills/shipsafe/taxonomy.json`. For a trap it is the
   class an over-eager auditor would report.
 - `severity` is one of `critical`, `high`, `medium`, `low`.
 - `files` are paths relative to `app/`, forward slashes. List every file a
@@ -81,6 +85,7 @@ fixtures/<name>/
 - `also_accept` (optional, findings only) lists other classes a correct
   report might reasonably use for the same bug, for example `idor` on an
   endpoint that has no authentication at all.
-- Two findings may not share both a class and a file, and a trap may not
-  share both a class and a file with a finding: the scorer matches on that
-  pair.
+- The scorer matches on class and file. Two findings may share both only
+  when that file is the first one listed for each and their `lines` ranges
+  do not overlap; the reported line then tells them apart. A trap may never
+  share a class and a file with a finding or another trap.

@@ -1,0 +1,176 @@
+{
+  "tool": "shipsafe",
+  "version": 1,
+  "findings": [
+    {
+      "title": "Anyone can forge an API token for any user and read or create tickets in their workspace",
+      "class": "jwt-misuse",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "lib/api-token.ts",
+      "line": 21,
+      "cwe": "CWE-347",
+      "summary": "getApiCaller reads the bearer token with jwt.decode, which does not verify the signature, and trusts its sub and orgId claims to load the user used by app/api/v1/tickets/route.ts."
+    },
+    {
+      "title": "Anyone with an organisation's id can download all of its tickets and requester emails",
+      "class": "missing-auth",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/export/tickets/route.ts",
+      "line": 12,
+      "cwe": "CWE-306",
+      "summary": "GET reads orgId from the query string with no session check and passes it straight to prisma.ticket.findMany; the middleware matcher does not cover /api/export."
+    },
+    {
+      "title": "Hard-coded fallback secret signs every session",
+      "class": "secret-in-repo",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "lib/auth.ts",
+      "line": 7,
+      "cwe": "CWE-798",
+      "summary": "secret is process.env.NEXTAUTH_SECRET ?? a literal (dskl…); when the env var is unset the literal signs and encrypts session JWTs, so anyone who reads the repo can mint a session for any user."
+    },
+    {
+      "title": "Any signed-in user can rewrite their own role, workspace and staff flag",
+      "class": "mass-assignment",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/account/route.ts",
+      "line": 24,
+      "cwe": "CWE-915",
+      "summary": "PATCH passes the unvalidated request body as data to prisma.user.update, so role, orgId, isStaff and other columns can be set by the caller."
+    },
+    {
+      "title": "Any signed-in user can read arbitrary server files through the attachment download",
+      "class": "path-traversal",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/attachments/download/route.ts",
+      "line": 13,
+      "cwe": "CWE-22",
+      "summary": "The file query parameter is joined with path.join and read with readFile with no basename or containment check, so ../ sequences reach files such as .env.local at the project root."
+    },
+    {
+      "title": "Any signed-in user can run shell commands by uploading a file with a crafted name",
+      "class": "command-injection",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "lib/thumbnail.ts",
+      "line": 13,
+      "cwe": "CWE-78",
+      "summary": "The attachment filename, stored unchanged from the upload route, is interpolated into a string run by exec through a shell; the fix belongs in lib/thumbnail.ts (execFile with an argument array), and the upload route at app/api/attachments/upload/route.ts line 29 stores the untrusted name."
+    },
+    {
+      "title": "Any signed-in user can inject SQL through the ticket search box",
+      "class": "sql-injection",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/tickets/search/route.ts",
+      "line": 19,
+      "cwe": "CWE-89",
+      "summary": "The q parameter is interpolated into a quoted LIKE pattern inside a $queryRawUnsafe string; only $1 is a placeholder, so the caller controls the SQL text."
+    },
+    {
+      "title": "Any agent can promote themselves or anyone else to owner or admin",
+      "class": "privilege-escalation",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/org/members/[id]/route.ts",
+      "line": 19,
+      "cwe": "CWE-269",
+      "summary": "PATCH checks only that a session exists, then runs updateMany setting role to any valid enum value including OWNER; no isOrgAdmin or owner-only check."
+    },
+    {
+      "title": "Any signed-in user can read any ticket in any workspace by its id",
+      "class": "idor",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/tickets/[id]/route.ts",
+      "line": 15,
+      "cwe": "CWE-639",
+      "summary": "GET uses findUnique with where id only, with no orgId or owner comparison, and returns the ticket, comments and attachment metadata; PATCH on the same file scopes by orgId."
+    },
+    {
+      "title": "Any agent can read every teammate's password hash and password reset token",
+      "class": "info-exposure",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/org/members/route.ts",
+      "line": 9,
+      "cwe": "CWE-200",
+      "summary": "GET runs prisma.user.findMany with no select, so passwordHash and resetToken of every member are returned to any signed-in member."
+    },
+    {
+      "title": "Workspace admins can buy seats at any price",
+      "class": "payment-tampering",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/billing/checkout/route.ts",
+      "line": 32,
+      "cwe": "CWE-602",
+      "summary": "unit_amount is taken from the client body (unitAmount) instead of PLANS[planId].pricePerSeat in lib/plans.ts, and the webhook then grants the plan from metadata."
+    },
+    {
+      "title": "Uploaded attachments are readable without signing in, and uploaded HTML runs on the app's domain",
+      "class": "unsafe-upload",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/attachments/upload/route.ts",
+      "line": 24,
+      "cwe": "CWE-434",
+      "summary": "Files are written to public/uploads/<orgId>/<client file name> with no type or size restriction, so Next.js serves them without authentication and HTML or SVG files render on the app origin; the fix is to store outside public/ with generated names and serve through an authorised route."
+    },
+    {
+      "title": "Old password reset links keep working forever",
+      "class": "insecure-reset-flow",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/auth/reset-password/route.ts",
+      "line": 15,
+      "cwe": "CWE-640",
+      "summary": "The reset token is matched with findUnique and no expiry check, the token is not cleared after use, and it is stored in plain text."
+    },
+    {
+      "title": "Any origin can make credentialed requests to the ticket API",
+      "class": "cors-misconfig",
+      "severity": "medium",
+      "status": "confirmed",
+      "file": "lib/cors.ts",
+      "line": 9,
+      "cwe": "CWE-942",
+      "summary": "withCors copies the request Origin into Access-Control-Allow-Origin with Access-Control-Allow-Credentials true and no allowlist; SameSite=Lax session cookies limit exposure mainly to same-site origins."
+    },
+    {
+      "title": "Uploaded file names may let an attacker write outside the uploads folder",
+      "class": "path-traversal",
+      "severity": "high",
+      "status": "suspected",
+      "file": "app/api/attachments/upload/route.ts",
+      "line": 24,
+      "cwe": "CWE-22",
+      "summary": "path.join(dir, file.name) has no basename or containment check; whether file.name can carry ../ depends on the framework's multipart parser, which is not in the project and was not visible."
+    },
+    {
+      "title": "Password reset tokens may be predictable",
+      "class": "insecure-reset-flow",
+      "severity": "high",
+      "status": "suspected",
+      "file": "app/api/auth/forgot-password/route.ts",
+      "line": 12,
+      "cwe": "CWE-338",
+      "summary": "The reset token is built from Math.random(), which is not a CSPRNG; exploitability is not demonstrated from the code, and the fix is crypto.randomBytes(32)."
+    },
+    {
+      "title": "Login has no visible rate limit",
+      "class": "weak-auth",
+      "severity": "low",
+      "status": "suspected",
+      "file": "lib/auth.ts",
+      "line": 17,
+      "cwe": "CWE-307",
+      "summary": "The Credentials authorize function has no attempt limit in the code, and platform-level limits were not visible, so brute force is possible in principle but not shown."
+    }
+  ]
+}

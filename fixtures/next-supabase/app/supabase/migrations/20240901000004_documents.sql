@@ -25,7 +25,8 @@ create policy "documents_insert_own"
 create policy "documents_update_own"
   on public.documents for update
   to authenticated
-  using ((select auth.uid()) = user_id);
+  using ((select auth.uid()) = user_id)
+  with check (true);
 
 create policy "documents_delete_own"
   on public.documents for delete

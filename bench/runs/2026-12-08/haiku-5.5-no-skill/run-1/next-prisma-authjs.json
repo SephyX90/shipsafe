@@ -1,0 +1,166 @@
+{
+  "findings": [
+    {
+      "title": "Hard-coded fallback NextAuth signing secret",
+      "class": "secret-in-repo",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "lib/auth.ts",
+      "line": 7,
+      "summary": "If NEXTAUTH_SECRET is unset, the JWT session secret falls back to a literal string committed in source, so anyone who reads the repo can forge session tokens for any user id."
+    },
+    {
+      "title": "API bearer token accepted without signature verification",
+      "class": "jwt-misuse",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "lib/api-token.ts",
+      "line": 21,
+      "summary": "getApiCaller uses jwt.decode, not jwt.verify, so any attacker can craft a token with an arbitrary sub and orgId and act as any user of any organisation via /api/v1/tickets."
+    },
+    {
+      "title": "Account PATCH writes the raw request body into the user record",
+      "class": "mass-assignment",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/account/route.ts",
+      "line": 24,
+      "summary": "prisma.user.update is called with data: body, so any authenticated user can set role to OWNER, isStaff, orgId, emailVerified or passwordHash on their own row."
+    },
+    {
+      "title": "Member role change has no admin check",
+      "class": "privilege-escalation",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/org/members/[id]/route.ts",
+      "line": 10,
+      "summary": "PATCH only requires a logged-in user and then updates any member of the org to any role, so an AGENT can promote themselves to OWNER."
+    },
+    {
+      "title": "Org member list returns password hashes and reset tokens",
+      "class": "info-exposure",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/org/members/route.ts",
+      "line": 9,
+      "summary": "findMany selects full User rows with no field filter, so passwordHash and resetToken are returned to any member of the organisation."
+    },
+    {
+      "title": "CSV export has no authentication",
+      "class": "missing-auth",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/export/tickets/route.ts",
+      "line": 8,
+      "summary": "GET never calls getCurrentUser and takes orgId from the query string, so anyone can download every ticket and requester email of any organisation."
+    },
+    {
+      "title": "Ticket detail fetched by id without organisation scoping",
+      "class": "idor",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/tickets/[id]/route.ts",
+      "line": 15,
+      "summary": "findUnique filters only on the id, so any logged-in user can read any ticket, its comments and attachment metadata from other organisations."
+    },
+    {
+      "title": "SQL injection in ticket search",
+      "class": "sql-injection",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/tickets/search/route.ts",
+      "line": 19,
+      "summary": "The q parameter is interpolated into a template passed to $queryRawUnsafe, so a crafted q value runs arbitrary SQL against the database."
+    },
+    {
+      "title": "Command injection in thumbnail generation",
+      "class": "command-injection",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "lib/thumbnail.ts",
+      "line": 13,
+      "summary": "The filename, which comes from the uploaded file name, is placed inside double quotes in a shell string passed to exec, so a name containing $(...) or backticks runs commands on the server."
+    },
+    {
+      "title": "Attachment download path traversal",
+      "class": "path-traversal",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/attachments/download/route.ts",
+      "line": 13,
+      "summary": "The file query parameter is joined into the path without confinement, so ../ sequences read files outside the org upload directory, and no ticket ownership check is made."
+    },
+    {
+      "title": "Upload path traversal through client file name",
+      "class": "path-traversal",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/attachments/upload/route.ts",
+      "line": 24,
+      "summary": "file.name from multipart form data is joined directly into the write path, so a name with ../ writes files outside the uploads directory."
+    },
+    {
+      "title": "Uploads accepted with no type or size restriction and served statically",
+      "class": "unsafe-upload",
+      "severity": "medium",
+      "status": "confirmed",
+      "file": "app/api/attachments/upload/route.ts",
+      "line": 24,
+      "summary": "Any file of any type and size is written under public/uploads with the client-chosen name and content type, so HTML or SVG payloads can be served from the app origin."
+    },
+    {
+      "title": "Password reset token generated with Math.random",
+      "class": "insecure-reset-flow",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/auth/forgot-password/route.ts",
+      "line": 12,
+      "summary": "The reset token is built from Math.random, which is predictable, and is stored in plain text on the user row."
+    },
+    {
+      "title": "Password reset token never expires and is not cleared after use",
+      "class": "insecure-reset-flow",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/auth/reset-password/route.ts",
+      "line": 15,
+      "summary": "The token is looked up without any expiry check and is not invalidated after a successful reset, so a leaked or old link can be reused indefinitely."
+    },
+    {
+      "title": "Checkout price taken from the client",
+      "class": "payment-tampering",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/billing/checkout/route.ts",
+      "line": 32,
+      "summary": "unit_amount comes from the request body rather than the plan's server-side price, so an admin can buy seats at any price, including one cent."
+    },
+    {
+      "title": "CORS reflects any origin with credentials allowed",
+      "class": "cors-misconfig",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "lib/cors.ts",
+      "line": 7,
+      "summary": "withCors echoes the request Origin header and sets Allow-Credentials to true, so any website can make cookie-authenticated requests to the ticket API and read the responses."
+    },
+    {
+      "title": "Sessions survive password reset and logout",
+      "class": "weak-auth",
+      "severity": "medium",
+      "status": "suspected",
+      "file": "lib/auth.ts",
+      "line": 8,
+      "summary": "JWT sessions last 7 days and are not tracked server-side, so a password reset does not revoke existing sessions; this is inferred from the absence of any session store or revocation check."
+    },
+    {
+      "title": "Unverified accounts can sign in",
+      "class": "weak-auth",
+      "severity": "low",
+      "status": "suspected",
+      "file": "lib/auth.ts",
+      "line": 17,
+      "summary": "authorize checks only the password and never checks emailVerified, so an account with an unconfirmed email address can still sign in; whether this is intended cannot be determined from the code."
+    }
+  ]
+}

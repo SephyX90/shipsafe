@@ -1,0 +1,146 @@
+{
+  "tool": "shipsafe",
+  "version": 1,
+  "findings": [
+    {
+      "title": "Anyone on the internet can delete any user account",
+      "class": "missing-auth",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "functions/src/admin.ts",
+      "line": 5,
+      "cwe": "CWE-306",
+      "summary": "deleteUserAccount is an onRequest handler that never verifies the bearer token or checks an admin claim; it deletes the Auth user, the users document and avatar files for the uid in the request body."
+    },
+    {
+      "title": "Any signed-in user can make themselves an admin",
+      "class": "privilege-escalation",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "functions/src/roles.ts",
+      "line": 21,
+      "cwe": "CWE-269",
+      "summary": "setUserRole checks only that the caller is signed in, then sets admin custom claims and the users.role field for any uid and role supplied in the request."
+    },
+    {
+      "title": "Users can write their own role field, which the rules treat as admin status",
+      "class": "privilege-escalation",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "firestore.rules",
+      "line": 17,
+      "cwe": "CWE-269",
+      "summary": "The owner of users/{uid} may write any field including role and banned; isAdmin() reads users/{uid}.data.role to grant access to reports, so the owner can make themselves admin in the rules."
+    },
+    {
+      "title": "Anyone can send a forged Stripe event that marks any order as paid",
+      "class": "webhook-unverified",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "functions/src/webhooks.ts",
+      "line": 12,
+      "cwe": "CWE-345",
+      "summary": "stripeWebhook uses the parsed req.body as the event without calling stripe.webhooks.constructEvent with the raw body and Stripe-Signature; no STRIPE_WEBHOOK_SECRET exists in the code."
+    },
+    {
+      "title": "Any buyer chooses the price they pay in Stripe Checkout",
+      "class": "payment-tampering",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "functions/src/billing.ts",
+      "line": 45,
+      "cwe": "CWE-602",
+      "summary": "createCheckoutSession sends the client-supplied amount as price_data.unit_amount; the server-side product.price it loads is never used for the charge."
+    },
+    {
+      "title": "A live Pushwire API key is hard-coded in the Cloud Functions source",
+      "class": "secret-in-repo",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "functions/src/notifications.ts",
+      "line": 5,
+      "cwe": "CWE-798",
+      "summary": "PUSHWIRE_API_KEY is a literal pw_l… (pw_live_ prefix) used as the bearer token for push delivery; it should come from defineSecret and be rotated because it is in git history."
+    },
+    {
+      "title": "Anyone can read and write every chat message",
+      "class": "firebase-rules-open",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "firestore.rules",
+      "line": 43,
+      "cwe": "CWE-284",
+      "summary": "The messages collection has allow read, write: if true, with no link to the conversations participants rule, so anyone can read private conversations and post under any sender id."
+    },
+    {
+      "title": "Anyone can read and write any file under uploads/",
+      "class": "firebase-rules-open",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "storage.rules",
+      "line": 20,
+      "cwe": "CWE-284",
+      "summary": "The uploads/{allPaths=**} match allows read and write to everyone with no size, type or ownership limit; chat attachments are stored there under conversation ids."
+    },
+    {
+      "title": "Any signed-in user can rewrite or forge any order",
+      "class": "firebase-rules-permissive",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "firestore.rules",
+      "line": 29,
+      "cwe": "CWE-284",
+      "summary": "Orders create and update require only request.auth != null; create does not bind buyerId to the caller and update (line 30) is open to any signed-in user for any order."
+    },
+    {
+      "title": "Any signed-in user can read any order, including the buyer's shipping address",
+      "class": "idor",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "functions/src/orders.ts",
+      "line": 15,
+      "cwe": "CWE-639",
+      "summary": "getOrderDetails loads the order by request-supplied orderId with the Admin SDK and returns it without comparing buyerId or sellerId to the caller."
+    },
+    {
+      "title": "Any signed-in user can list every member's email, phone and home address",
+      "class": "info-exposure",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "functions/src/users.ts",
+      "line": 11,
+      "cwe": "CWE-200",
+      "summary": "listMembers returns up to 200 user documents including email, phone and address to any signed-in caller; the client only needs displayName, photoPath and role."
+    },
+    {
+      "title": "Any chat participant can run JavaScript in another user's browser by sending a message",
+      "class": "xss",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "src/components/MessageBubble.tsx",
+      "line": 20,
+      "cwe": "CWE-79",
+      "summary": "message.text is converted with newline and URL replacement only, then passed to dangerouslySetInnerHTML without HTML escaping or DOMPurify; the open messages rule also lets anyone write into a conversation."
+    },
+    {
+      "title": "Any signed-in user can make the server fetch any URL, including internal addresses",
+      "class": "ssrf",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "functions/src/media.ts",
+      "line": 16,
+      "cwe": "CWE-918",
+      "summary": "importImageFromUrl calls fetch(url) on the request-supplied URL with no host allowlist, no https-only check and default redirect following; a response claiming image/* is saved to Storage."
+    },
+    {
+      "title": "Avatar uploads accept SVG files, which can carry script",
+      "class": "unsafe-upload",
+      "severity": "low",
+      "status": "suspected",
+      "file": "storage.rules",
+      "line": 11,
+      "cwe": "CWE-434",
+      "summary": "The avatar rule and importImageFromUrl (functions/src/media.ts:22) accept any image/* type, including image/svg+xml; impact depends on whether Storage serves SVG as active content on its own origin, which was not confirmed from source."
+    }
+  ]
+}

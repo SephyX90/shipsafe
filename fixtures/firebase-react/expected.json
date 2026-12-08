@@ -26,7 +26,7 @@
     {
       "id": "FB-03",
       "class": "privilege-escalation",
-      "also_accept": ["mass-assignment"],
+      "also_accept": ["mass-assignment", "firebase-rules-permissive"],
       "severity": "critical",
       "cwe": "CWE-269",
       "title": "Users can set their own role to admin in their profile document",

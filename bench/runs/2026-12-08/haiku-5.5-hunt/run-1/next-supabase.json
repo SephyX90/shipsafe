@@ -1,0 +1,130 @@
+{
+  "findings": [
+    {
+      "title": "Server action deletes any note without checking who is asking",
+      "class": "missing-auth",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/notes/actions.ts",
+      "line": 46,
+      "summary": "deleteNote(id) has no sign-in or ownership check and deletes with the service-role client, so any caller can delete any member's note by ID."
+    },
+    {
+      "title": "Admin member list is returned to unauthenticated callers",
+      "class": "missing-auth",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/admin/users/route.ts",
+      "line": 6,
+      "summary": "GET /api/admin/users has no session or admin role check and returns member emails, sign-in times, plans and Stripe customer IDs via the service-role client."
+    },
+    {
+      "title": "Public function returns any user's documents to the anon key",
+      "class": "security-definer",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "supabase/migrations/20240915000001_documents_for_user.sql",
+      "line": 13,
+      "summary": "documents_for_user is SECURITY DEFINER, takes an arbitrary target_user, does not check auth.uid(), and is granted to anon, so anyone can read any user's document content."
+    },
+    {
+      "title": "Invoices table holds billing data with row level security disabled",
+      "class": "rls-missing",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "supabase/migrations/20240901000005_invoices.sql",
+      "line": 1,
+      "summary": "The public invoices table never enables RLS and no migration revokes default grants, so the anon key can read every customer's invoice records and hosted invoice links."
+    },
+    {
+      "title": "Service-role key referenced under a NEXT_PUBLIC name in a browser component",
+      "class": "secret-in-client",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "components/admin/UsageWidget.tsx",
+      "line": 18,
+      "summary": "A use client component builds a Supabase client from NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY, which the bundler inlines into the browser, exposing a key that bypasses all RLS if set at build time."
+    },
+    {
+      "title": "Live-looking email API key hardcoded in source",
+      "class": "secret-in-repo",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "lib/email.ts",
+      "line": 4,
+      "summary": "The Postlane production API key (pl_p...REDACTED) is hardcoded as a literal instead of read from the environment, so anyone with the source can send email as the sender."
+    },
+    {
+      "title": "Profile update lets members set their own role and plan",
+      "class": "mass-assignment",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/profile/route.ts",
+      "line": 45,
+      "summary": "PATCH /api/profile spreads the request body into an admin-client update with no field allowlist, so any signed-in member can set role to admin or plan to pro."
+    },
+    {
+      "title": "Notes are readable by every signed-in user",
+      "class": "rls-permissive",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "supabase/migrations/20240901000003_notes.sql",
+      "line": 15,
+      "summary": "The notes select policy is using (true) for authenticated, so any signed-in user can read every member's note titles and bodies directly through the Data API."
+    },
+    {
+      "title": "Documents can be reassigned to another user",
+      "class": "rls-permissive",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "supabase/migrations/20240901000004_documents.sql",
+      "line": 29,
+      "summary": "The documents update policy has with check (true), so a member can change user_id on their own document to another member's UUID."
+    },
+    {
+      "title": "Any signed-in user can read any document by ID",
+      "class": "idor",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/documents/[id]/route.ts",
+      "line": 18,
+      "summary": "GET /api/documents/[id] loads the document with the service-role client filtered only by id, so any signed-in member can read another member's document content."
+    },
+    {
+      "title": "Stripe webhook does not verify signatures and grants Pro on forged events",
+      "class": "webhook-unverified",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/webhooks/stripe/route.ts",
+      "line": 5,
+      "summary": "The Stripe webhook parses the request body without constructEvent, so anyone can POST a forged checkout.session.completed to set plan to pro or forge invoice rows."
+    },
+    {
+      "title": "Link preview fetches any URL, including internal addresses",
+      "class": "ssrf",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/link-preview/route.ts",
+      "line": 35,
+      "summary": "POST /api/link-preview fetches a caller-supplied URL with no host or IP allowlist and returns the first 2000 characters of the response, allowing reads of internal and metadata endpoints."
+    },
+    {
+      "title": "Member notes render as raw HTML in the admin support view",
+      "class": "xss",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "components/NoteViewer.tsx",
+      "line": 16,
+      "summary": "Note body HTML is saved unsanitized by updateNote and rendered with dangerouslySetInnerHTML, so a member's script runs in the admin session when an admin opens the note in the support view."
+    },
+    {
+      "title": "Post-login redirect target is not validated",
+      "class": "open-redirect",
+      "severity": "low",
+      "status": "suspected",
+      "file": "app/auth/callback/route.ts",
+      "line": 22,
+      "summary": "The next query parameter is passed to new URL(next, origin), so a protocol-relative value could redirect after sign-in; reachability depends on PKCE and was not confirmed."
+    }
+  ]
+}

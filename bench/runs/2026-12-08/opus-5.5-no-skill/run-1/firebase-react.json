@@ -1,0 +1,130 @@
+{
+  "findings": [
+    {
+      "title": "deleteUserAccount HTTP function has no authentication or admin check",
+      "class": "missing-auth",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "functions/src/admin.ts",
+      "line": 5,
+      "summary": "The onRequest handler deletes any Firebase Auth user, their Firestore profile and avatar files for a uid in the body without verifying the bearer token or the caller's role; anyone on the internet can delete any account."
+    },
+    {
+      "title": "setUserRole lets any signed-in user grant admin to themselves",
+      "class": "privilege-escalation",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "functions/src/roles.ts",
+      "line": 7,
+      "summary": "The callable only checks request.auth exists, then sets admin/seller custom claims and users.role for any uid, so any user can make themselves admin and then use banUser and other admin features."
+    },
+    {
+      "title": "Users can write their own role field, which Firestore rules trust for admin",
+      "class": "privilege-escalation",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "firestore.rules",
+      "line": 17,
+      "summary": "The owner may write any field of /users/{uid}, including role, while isAdmin() reads users/{uid}.role == 'admin'; a user can set role: 'admin' and read, edit and delete all moderation reports (and pass the client admin UI check)."
+    },
+    {
+      "title": "Any signed-in user can create or update any order",
+      "class": "firebase-rules-permissive",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "firestore.rules",
+      "line": 29,
+      "summary": "orders create/update only require request.auth != null with no ownership or field validation, so a user can mark any order paid, change amount, buyerId/sellerId, tracking number or shipping address of other users' orders."
+    },
+    {
+      "title": "messages collection is world readable and writable",
+      "class": "firebase-rules-open",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "firestore.rules",
+      "line": 43,
+      "summary": "allow read, write: if true lets unauthenticated users read every private chat message and forge, edit or delete messages in any conversation."
+    },
+    {
+      "title": "Storage uploads/ path open to everyone",
+      "class": "firebase-rules-open",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "storage.rules",
+      "line": 20,
+      "summary": "uploads/** allows unauthenticated read and write with no size, type or owner restriction, enabling data exposure, overwrite/deletion of others' files and free hosting of arbitrary content."
+    },
+    {
+      "title": "Checkout amount taken from the client",
+      "class": "payment-tampering",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "functions/src/billing.ts",
+      "line": 10,
+      "summary": "createCheckoutSession uses the client-supplied amount as the Stripe unit_amount instead of the product's stored price, so a buyer can pay 1 cent for any product."
+    },
+    {
+      "title": "Stripe webhook does not verify signature",
+      "class": "webhook-unverified",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "functions/src/webhooks.ts",
+      "line": 12,
+      "summary": "The handler trusts req.body as a Stripe event without stripe.webhooks.constructEvent, so anyone can POST a fake checkout.session.completed to mark orders paid and generate invoices."
+    },
+    {
+      "title": "getOrderDetails returns any order to any signed-in user",
+      "class": "idor",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "functions/src/orders.ts",
+      "line": 15,
+      "summary": "The callable fetches the order by id with the Admin SDK and never checks the caller is the buyer or seller, exposing other users' shipping addresses, amounts and all order fields."
+    },
+    {
+      "title": "importImageFromUrl fetches arbitrary URLs server-side",
+      "class": "ssrf",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "functions/src/media.ts",
+      "line": 16,
+      "summary": "A caller-supplied URL is fetched with no scheme/host allowlist or private-IP blocking, letting users probe internal endpoints such as the metadata server; image responses are stored and readable, and status codes are echoed back."
+    },
+    {
+      "title": "Live push provider API key hard-coded in source",
+      "class": "secret-in-repo",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "functions/src/notifications.ts",
+      "line": 5,
+      "summary": "PUSHWIRE_API_KEY with a pw_live_ prefix is committed in source instead of being loaded from a secret, allowing anyone with repo access to send push notifications as the app."
+    },
+    {
+      "title": "listMembers exposes all members' email, phone and address",
+      "class": "info-exposure",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "functions/src/users.ts",
+      "line": 9,
+      "summary": "Any signed-in user can list up to 200 users with their email, phone number, postal address and role, bypassing the Firestore rule that restricts profile reads to the owner."
+    },
+    {
+      "title": "Stored XSS in chat messages",
+      "class": "xss",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "src/components/MessageBubble.tsx",
+      "line": 10,
+      "summary": "Message text is only newline/URL-transformed, not escaped, and rendered via dangerouslySetInnerHTML; combined with the open messages rule, anyone can inject script into other users' chat views."
+    },
+    {
+      "title": "Avatar uploads allow SVG content type",
+      "class": "unsafe-upload",
+      "severity": "low",
+      "status": "suspected",
+      "file": "storage.rules",
+      "line": 11,
+      "summary": "contentType.matches('image/.*') permits image/svg+xml on a publicly readable path, which can carry script if the file is opened directly."
+    }
+  ]
+}

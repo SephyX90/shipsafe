@@ -1,0 +1,166 @@
+{
+  "findings": [
+    {
+      "title": "API tokens are accepted without signature verification",
+      "class": "jwt-misuse",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "lib/api-token.ts",
+      "line": 21,
+      "summary": "getApiCaller reads the Bearer token with jwt.decode, which does not verify the signature, so anyone can forge a token with any user id and org id and read or create tickets in that workspace."
+    },
+    {
+      "title": "Workspace ticket export has no authentication",
+      "class": "missing-auth",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/export/tickets/route.ts",
+      "line": 9,
+      "summary": "The export route takes orgId from the query string and returns all tickets with requester and assignee emails without calling getCurrentUser, and the route is not covered by middleware."
+    },
+    {
+      "title": "Command injection through attachment filenames in thumbnail generation",
+      "class": "command-injection",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "lib/thumbnail.ts",
+      "line": 13,
+      "summary": "The client-supplied upload filename is placed inside a double-quoted shell command run by exec, so a filename containing command substitution runs on the server when any logged-in user requests a thumbnail."
+    },
+    {
+      "title": "Path traversal lets any logged-in user read arbitrary server files",
+      "class": "path-traversal",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/attachments/download/route.ts",
+      "line": 13,
+      "summary": "The file query parameter is joined onto the upload directory without confinement, so a logged-in user can request ../../../.env and read server secrets."
+    },
+    {
+      "title": "Upload path traversal lets a user write files outside their workspace folder",
+      "class": "path-traversal",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/attachments/upload/route.ts",
+      "line": 24,
+      "summary": "The raw multipart filename is joined into the write path, so a crafted filename can write attacker content to arbitrary server paths."
+    },
+    {
+      "title": "Unrestricted uploads are stored in the public web root",
+      "class": "unsafe-upload",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/attachments/upload/route.ts",
+      "line": 22,
+      "summary": "Uploads of any type and size are written under public/uploads and served without authentication, exposing attachments and allowing HTML or SVG uploads to run as stored XSS on the app origin."
+    },
+    {
+      "title": "Ticket detail endpoint returns tickets from other workspaces",
+      "class": "idor",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/tickets/[id]/route.ts",
+      "line": 15,
+      "summary": "The GET handler looks up a ticket by id alone with no orgId check, so any logged-in user of any workspace can read another workspace's ticket, comments and attachments."
+    },
+    {
+      "title": "SQL injection in ticket search reachable by any logged-in user",
+      "class": "sql-injection",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/tickets/search/route.ts",
+      "line": 23,
+      "summary": "The q parameter is interpolated into a SQL string passed to $queryRawUnsafe, allowing any logged-in user to read other tables such as User with password hashes and reset tokens."
+    },
+    {
+      "title": "Any team member can make themselves or others workspace owner",
+      "class": "privilege-escalation",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/org/members/[id]/route.ts",
+      "line": 19,
+      "summary": "The member role PATCH only checks that the caller is logged in, so any agent can set their own role to OWNER."
+    },
+    {
+      "title": "Member list returns password hashes and password reset tokens",
+      "class": "info-exposure",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/org/members/route.ts",
+      "line": 9,
+      "summary": "findMany returns full user rows with no select, so any member can read colleagues' bcrypt hashes and live reset tokens, which can be used to take over their accounts."
+    },
+    {
+      "title": "Profile update accepts any field, including role, workspace and staff flags",
+      "class": "mass-assignment",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/account/route.ts",
+      "line": 24,
+      "summary": "The raw request body is passed to prisma.user.update as data, letting any logged-in user set role, isStaff, orgId, emailVerified or resetToken."
+    },
+    {
+      "title": "Checkout lets the workspace admin choose the price",
+      "class": "payment-tampering",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/billing/checkout/route.ts",
+      "line": 32,
+      "summary": "unitAmount from the request body is used as the Stripe unit_amount instead of the server plan price, so an admin can buy any plan for an arbitrary price and the webhook then grants the plan."
+    },
+    {
+      "title": "Hard-coded fallback signing secret for session tokens",
+      "class": "secret-in-repo",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "lib/auth.ts",
+      "line": 7,
+      "summary": "NextAuth falls back to a secret committed in source when NEXTAUTH_SECRET is unset, so anyone who reads the repository can forge sessions for any user in a deployment that omits the variable."
+    },
+    {
+      "title": "Password reset tokens are generated with Math.random",
+      "class": "insecure-reset-flow",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/auth/forgot-password/route.ts",
+      "line": 12,
+      "summary": "The reset token is built from Math.random output rather than a cryptographic generator and is stored in plain text, making it guessable in principle."
+    },
+    {
+      "title": "Reset tokens never expire and are not cleared after use",
+      "class": "insecure-reset-flow",
+      "severity": "medium",
+      "status": "confirmed",
+      "file": "app/api/auth/reset-password/route.ts",
+      "line": 20,
+      "summary": "The reset handler changes the password but leaves resetToken set, and the schema has no expiry, so a reset link stays usable indefinitely."
+    },
+    {
+      "title": "No rate limiting on login, registration or password reset",
+      "class": "weak-auth",
+      "severity": "medium",
+      "status": "confirmed",
+      "file": "lib/auth.ts",
+      "line": 17,
+      "summary": "Credential login, registration and forgot-password have no per-account, per-IP or global attempt limits, allowing unlimited password guessing and email flooding."
+    },
+    {
+      "title": "Accounts that never verified their email can sign in",
+      "class": "weak-auth",
+      "severity": "low",
+      "status": "confirmed",
+      "file": "lib/auth.ts",
+      "line": 28,
+      "summary": "The credentials authorize function never checks emailVerified, so anyone can register and use an address they do not own, which can block that person's later invitation."
+    },
+    {
+      "title": "Credentialed CORS reflects any origin on the tickets API",
+      "class": "cors-misconfig",
+      "severity": "medium",
+      "status": "suspected",
+      "file": "lib/cors.ts",
+      "line": 7,
+      "summary": "withCors echoes any Origin with Access-Control-Allow-Credentials true on the tickets API; exploitation is likely limited to same-site origins because the session cookie defaults to SameSite=Lax, and this was not tested."
+    }
+  ]
+}

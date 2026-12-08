@@ -1,0 +1,130 @@
+{
+  "findings": [
+    {
+      "title": "Stripe webhook accepts unsigned events, so anyone can mark an order paid",
+      "class": "webhook-unverified",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "functions/src/webhooks.ts",
+      "line": 12,
+      "summary": "stripeWebhook never checks the stripe-signature header or calls constructEvent, so a forged checkout.session.completed event naming a pending order marks it paid and creates an invoice without payment."
+    },
+    {
+      "title": "Checkout charges the amount the browser sends, not the product price",
+      "class": "payment-tampering",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "functions/src/billing.ts",
+      "line": 45,
+      "summary": "createCheckoutSession uses request.data.amount as the Stripe unit_amount and never compares it with the server-side product price, so a buyer can pay any positive amount."
+    },
+    {
+      "title": "deleteUserAccount has no authentication and can delete any user",
+      "class": "missing-auth",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "functions/src/admin.ts",
+      "line": 13,
+      "summary": "The HTTP endpoint takes uid from the request body and deletes that Auth account, profile document and avatar files without verifying an ID token or admin claim."
+    },
+    {
+      "title": "setUserRole lets any signed-in user make anyone an admin",
+      "class": "privilege-escalation",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "functions/src/roles.ts",
+      "line": 7,
+      "summary": "setUserRole checks only that the caller is signed in, then sets admin custom claims for any uid, which unlocks banUser and the admin screens for the caller."
+    },
+    {
+      "title": "Live Pushwire API key hard-coded in source",
+      "class": "secret-in-repo",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "functions/src/notifications.ts",
+      "line": 5,
+      "summary": "A live-looking key (pw_l…REDACTED) is committed as a constant and sent in the Authorization header, so anyone with the repository can use the Pushwire account."
+    },
+    {
+      "title": "Firestore messages collection is readable and writable by everyone",
+      "class": "firebase-rules-open",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "firestore.rules",
+      "line": 43,
+      "summary": "The rule allow read, write: if true lets signed-out visitors read every private buyer-seller message and forge, edit or delete messages without any participant check."
+    },
+    {
+      "title": "Storage uploads path is public read and public write",
+      "class": "firebase-rules-open",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "storage.rules",
+      "line": 20,
+      "summary": "The uploads/{allPaths=**} rule allows anyone to read and write any file, exposing chat attachments and allowing anonymous uploads to the public bucket."
+    },
+    {
+      "title": "Users can write their own role field and so pass the Firestore admin check",
+      "class": "privilege-escalation",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "firestore.rules",
+      "line": 17,
+      "summary": "The owner can write any field of users/{uid}, including role, and isAdmin() reads that same field, so a member can set role to admin and read, update and delete all reports."
+    },
+    {
+      "title": "Orders can be created and edited by any signed-in user, for any buyer or seller",
+      "class": "firebase-rules-permissive",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "firestore.rules",
+      "line": 30,
+      "summary": "allow create and allow update require only a signed-in user, so anyone can create orders for other buyers and change the status, amount or shipping address of any order."
+    },
+    {
+      "title": "getOrderDetails returns any order to any signed-in user (IDOR)",
+      "class": "idor",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "functions/src/orders.ts",
+      "line": 15,
+      "summary": "The callable loads the order named by the client and returns it without checking that the caller is the buyer or the seller, exposing shipping addresses and purchase details."
+    },
+    {
+      "title": "listMembers gives every signed-in user the emails, phones and addresses of up to 200 members",
+      "class": "info-exposure",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "functions/src/users.ts",
+      "line": 16,
+      "summary": "The response includes email, phone and address for each member to any signed-in caller, although the community page needs only name, photo and role."
+    },
+    {
+      "title": "importImageFromUrl fetches any caller-supplied URL (SSRF)",
+      "class": "ssrf",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "functions/src/media.ts",
+      "line": 16,
+      "summary": "The server calls fetch on a caller-supplied URL with no scheme, host or private-address restriction and echoes the response status, letting any signed-in user probe internal hosts."
+    },
+    {
+      "title": "Chat messages are rendered as raw HTML, so any sender can run script in another user's browser",
+      "class": "xss",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "src/components/MessageBubble.tsx",
+      "line": 20,
+      "summary": "Message text is passed through a newline and link replacement that does not escape HTML and is inserted with dangerouslySetInnerHTML, so a crafted message executes script in the viewer's browser."
+    },
+    {
+      "title": "Avatar uploads accept SVG, which can run script if opened directly from storage",
+      "class": "unsafe-upload",
+      "severity": "medium",
+      "status": "suspected",
+      "file": "storage.rules",
+      "line": 11,
+      "summary": "The avatar content-type check allows image/svg+xml on a publicly readable path; whether script runs depends on how Firebase Storage serves the object, which needs a live test to confirm."
+    }
+  ]
+}

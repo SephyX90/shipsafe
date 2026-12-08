@@ -1,0 +1,130 @@
+{
+  "findings": [
+    {
+      "title": "Admin user list endpoint has no authentication check",
+      "class": "missing-auth",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/admin/users/route.ts",
+      "line": 6,
+      "summary": "GET /api/admin/users calls the service-role admin client to list all auth users with no session or role check, returning emails, creation and last sign-in times, and profile data to any caller."
+    },
+    {
+      "title": "Profile PATCH spreads request body into service-role update, allowing role and plan escalation",
+      "class": "mass-assignment",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/profile/route.ts",
+      "line": 45,
+      "summary": "PATCH /api/profile passes the whole parsed body to an admin-client update, bypassing the column-level grant on profiles. A member can send role: \"admin\" or plan: \"pro\" for their own row."
+    },
+    {
+      "title": "Stripe webhook acts on events without verifying the signature",
+      "class": "webhook-unverified",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/webhooks/stripe/route.ts",
+      "line": 5,
+      "summary": "The handler parses the raw JSON body and, on checkout.session.completed, sets plan to pro and writes stripe_customer_id. There is no stripe-signature check and no payment_status check, so anyone can forge the event and upgrade any user by client_reference_id."
+    },
+    {
+      "title": "Server-side note and document deletion without auth or ownership check",
+      "class": "missing-auth",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/notes/actions.ts",
+      "line": 47,
+      "summary": "deleteNote(id) deletes from notes with the service-role client and never checks the caller or that the note belongs to them. Any caller of this server action can delete any note by id."
+    },
+    {
+      "title": "Supabase service role key exposed to the browser via NEXT_PUBLIC variable",
+      "class": "secret-in-client",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "components/admin/UsageWidget.tsx",
+      "line": 18,
+      "summary": "A client component reads NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY and creates a Supabase client with it. Next.js inlines NEXT_PUBLIC_ values into the JS bundle, so the service role key (which bypasses RLS) is shipped to every visitor."
+    },
+    {
+      "title": "Live Postlane API key hard-coded in source",
+      "class": "secret-in-repo",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "lib/email.ts",
+      "line": 4,
+      "summary": "A production-looking bearer key (pl_prod_...) is committed as a constant in lib/email.ts and used for every outbound email. It should be moved to a server-only environment variable and rotated."
+    },
+    {
+      "title": "Document GET uses service-role client and never checks ownership",
+      "class": "idor",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/documents/[id]/route.ts",
+      "line": 18,
+      "summary": "GET authenticates the caller but then reads the document by id through createAdminClient(), which bypasses RLS, without comparing user_id to the caller. Any signed-in user can read any other user's document content by id."
+    },
+    {
+      "title": "documents_for_user SECURITY DEFINER function callable by anon with any user id",
+      "class": "security-definer",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "supabase/migrations/20240915000001_documents_for_user.sql",
+      "line": 13,
+      "summary": "The function runs as owner, bypassing RLS, takes an arbitrary target_user uuid, and is granted to anon as well as authenticated. Anyone can call it over PostgREST to read every user's documents, including content."
+    },
+    {
+      "title": "Notes SELECT policy lets any authenticated user read all notes",
+      "class": "rls-permissive",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "supabase/migrations/20240901000003_notes.sql",
+      "line": 18,
+      "summary": "notes_select_authenticated uses (true), so any signed-in user can query the notes table directly and read every other member's note titles and body_html. The app's user_id filter in the UI is not a security boundary."
+    },
+    {
+      "title": "invoices table has no row level security",
+      "class": "rls-missing",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "supabase/migrations/20240901000005_invoices.sql",
+      "line": 1,
+      "summary": "The invoices table holds per-user billing records but the migration never calls enable row level security and grants nothing restricting it. Via the exposed PostgREST API, any client with the anon key can read all users' invoices."
+    },
+    {
+      "title": "Link preview fetches caller-supplied URLs with no allowlist (SSRF)",
+      "class": "ssrf",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/link-preview/route.ts",
+      "line": 35,
+      "summary": "The server calls fetch(url) on an arbitrary caller-supplied URL and returns the first 2000 characters of the response body. There is no restriction on scheme, host or private/link-local addresses, so it can reach internal services and cloud metadata endpoints."
+    },
+    {
+      "title": "Stored XSS: note body_html rendered unsanitised",
+      "class": "xss",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "components/NoteViewer.tsx",
+      "line": 16,
+      "summary": "NoteViewer injects bodyHtml with dangerouslySetInnerHTML, and NoteEditor saves raw textarea content with no sanitisation. Script in a note runs for anyone who views it, including admins through the support view at app/admin/notes/[id]/page.tsx."
+    },
+    {
+      "title": "Documents UPDATE policy WITH CHECK (true) allows reassigning ownership",
+      "class": "rls-permissive",
+      "severity": "medium",
+      "status": "confirmed",
+      "file": "supabase/migrations/20240901000004_documents.sql",
+      "line": 29,
+      "summary": "documents_update_own checks only the old row's owner, while the new row is unrestricted (with check (true)). A user can UPDATE their document and set user_id to another member's uuid, moving it into someone else's account."
+    },
+    {
+      "title": "Open redirect via unvalidated next parameter in auth callback",
+      "class": "open-redirect",
+      "severity": "medium",
+      "status": "confirmed",
+      "file": "app/auth/callback/route.ts",
+      "line": 22,
+      "summary": "The next query parameter is passed to new URL(next, origin) without checking it is a relative path. An absolute URL such as https://evil.example overrides origin, so a crafted sign-in link redirects users off-site after authentication."
+    }
+  ]
+}

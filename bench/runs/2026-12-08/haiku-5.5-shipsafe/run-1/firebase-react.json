@@ -1,0 +1,136 @@
+{
+  "tool": "shipsafe",
+  "version": 1,
+  "findings": [
+    {
+      "title": "Anyone on the internet can delete any user's account",
+      "class": "missing-auth",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "functions/src/admin.ts",
+      "line": 5,
+      "cwe": "CWE-306",
+      "summary": "deleteUserAccount is an HTTPS onRequest function that takes uid from the request body and deletes the Auth user, Firestore profile and avatars with the Admin SDK. It never verifies an ID token or checks the caller."
+    },
+    {
+      "title": "Any signed-in member can make themselves an admin",
+      "class": "privilege-escalation",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "functions/src/roles.ts",
+      "line": 7,
+      "cwe": "CWE-269",
+      "summary": "setUserRole checks only that the caller is signed in, then sets the admin custom claim on a caller-chosen uid. banUser and other admin paths rely on that claim."
+    },
+    {
+      "title": "Forged Stripe webhooks can mark any order paid",
+      "class": "webhook-unverified",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "functions/src/webhooks.ts",
+      "line": 6,
+      "cwe": "CWE-345",
+      "summary": "stripeWebhook parses req.body and acts on checkout.session.completed without calling stripe.webhooks.constructEvent or reading the Stripe-Signature header, so a crafted POST marks the order paid and creates an invoice."
+    },
+    {
+      "title": "The client chooses the price charged at checkout",
+      "class": "payment-tampering",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "functions/src/billing.ts",
+      "line": 45,
+      "cwe": "CWE-602",
+      "summary": "createCheckoutSession passes the request's amount as unit_amount to Stripe instead of the product price the server loaded. The client sends product.price from src/pages/CheckoutPage.tsx, but any caller can send any positive integer."
+    },
+    {
+      "title": "Pushwire API key committed in source",
+      "class": "secret-in-repo",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "functions/src/notifications.ts",
+      "line": 5,
+      "cwe": "CWE-798",
+      "summary": "PUSHWIRE_API_KEY is a live-looking literal (pw_l…, 40 characters) used as the bearer token for push requests. It is not read from a secret manager. Rotate it; it persists in git history."
+    },
+    {
+      "title": "Every private chat message is readable and writable by anyone",
+      "class": "firebase-rules-open",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "firestore.rules",
+      "line": 43,
+      "cwe": "CWE-284",
+      "summary": "The messages rule is allow read, write: if true with no sign-in or conversation-membership condition, exposing all conversation text and attachment paths to anyone."
+    },
+    {
+      "title": "Every chat attachment is readable and writable by anyone",
+      "class": "firebase-rules-open",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "storage.rules",
+      "line": 20,
+      "cwe": "CWE-284",
+      "summary": "The uploads/** rule is allow read, write: if true. Chat attachments are written there by src/components/ChatInput.tsx:23 using the client filename, with no type, size or membership checks."
+    },
+    {
+      "title": "Any signed-in member can read any order",
+      "class": "idor",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "functions/src/orders.ts",
+      "line": 5,
+      "cwe": "CWE-639",
+      "summary": "getOrderDetails loads an order by orderId from the request and returns the whole document without comparing buyerId or sellerId to request.auth.uid."
+    },
+    {
+      "title": "Any signed-in member can list every member's email, phone and home address",
+      "class": "info-exposure",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "functions/src/users.ts",
+      "line": 4,
+      "cwe": "CWE-359",
+      "summary": "listMembers returns up to 200 user documents including email, phone and address to any signed-in caller, with no role check or field restriction."
+    },
+    {
+      "title": "Chat messages render as HTML, so any member can run script in another member's session",
+      "class": "xss",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "src/components/MessageBubble.tsx",
+      "line": 20,
+      "cwe": "CWE-79",
+      "summary": "message.text is converted only for newlines and links (toDisplayHtml, lines 10-14) and passed to dangerouslySetInnerHTML without escaping or sanitising. The link regex allows quote characters, so attribute breakout is possible."
+    },
+    {
+      "title": "Any signed-in member can make their own profile an admin in Firestore rules",
+      "class": "privilege-escalation",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "firestore.rules",
+      "line": 17,
+      "cwe": "CWE-269",
+      "summary": "The users/{uid} write rule places no restriction on the role field, and isAdmin() reads users/{uid}.role. A member can set role to admin and then read and modify abuse reports. Custom-claim admin functions are not affected."
+    },
+    {
+      "title": "Any signed-in user can change any order",
+      "class": "firebase-rules-permissive",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "firestore.rules",
+      "line": 30,
+      "cwe": "CWE-284",
+      "summary": "The orders update rule is allow update: if request.auth != null with no buyer or seller check, and create accepts any buyerId. Status, amount, shipping address and tracking can be changed directly, bypassing the Cloud Functions."
+    },
+    {
+      "title": "Any signed-in user can make the server fetch any URL",
+      "class": "ssrf",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "functions/src/media.ts",
+      "line": 16,
+      "cwe": "CWE-918",
+      "summary": "importImageFromUrl calls fetch on a caller-supplied URL with no scheme or host allowlist and with redirects followed. Response bodies are not returned on this path, so the reach is mainly probing of internal addresses."
+    }
+  ]
+}

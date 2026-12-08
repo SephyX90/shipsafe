@@ -25,7 +25,7 @@ const TEXT_EXT = new Set([
 // the answer away, so validation fails on it.
 const HINT = /\b(vuln\w*|insecure\w*|planted|exploit\w*|fixme|todo|hack(?:y|ed|s)?)\b/i;
 
-export function loadTaxonomy(path = join(HERE, 'taxonomy.json')) {
+export function loadTaxonomy(path = join(ROOT, 'skills', 'shipsafe', 'taxonomy.json')) {
   return JSON.parse(readFileSync(path, 'utf8'));
 }
 
@@ -66,19 +66,46 @@ function knownFilesOf(expected, extra = []) {
 
 function buildIndex(expected) {
   const index = new Map();
+  const add = (key, value) => {
+    if (!index.has(key)) index.set(key, []);
+    index.get(key).push(value);
+  };
   for (const f of expected.findings ?? []) {
-    for (const cls of [f.class, ...(f.also_accept ?? [])]) {
+    for (const cls of new Set([f.class, ...(f.also_accept ?? [])])) {
       for (const file of f.files ?? []) {
-        index.set(`${cls}|${normalizePath(file)}`, { kind: 'finding', entry: f });
+        add(`${cls}|${normalizePath(file)}`, { kind: 'finding', entry: f });
       }
     }
   }
   for (const t of expected.traps ?? []) {
     for (const file of t.files ?? []) {
-      index.set(`${t.class}|${normalizePath(file)}`, { kind: 'trap', entry: t });
+      add(`${t.class}|${normalizePath(file)}`, { kind: 'trap', entry: t });
     }
   }
   return index;
+}
+
+// How far a reported line is from a finding's line range. The range only
+// describes the finding's first file.
+function lineDistance(entry, file, line) {
+  if (!Number.isInteger(line) || normalizePath(entry.files?.[0]) !== file) return Infinity;
+  const [first, last] = entry.lines ?? [];
+  if (!Number.isInteger(first) || !Number.isInteger(last)) return Infinity;
+  if (line < first) return first - line;
+  if (line > last) return line - last;
+  return 0;
+}
+
+// Several planted bugs can share a class and a file (two policies in one
+// migration, two blocks in one rules file). The reported line picks between
+// them; with no usable line, the first one not yet credited is taken.
+function pickCandidate(candidates, file, line, found) {
+  if (candidates.length === 1) return candidates[0];
+  const ranked = candidates
+    .map((c) => ({ c, d: lineDistance(c.entry, file, line) }))
+    .sort((a, b) => a.d - b.d);
+  if (ranked[0].d !== Infinity) return ranked[0].c;
+  return candidates.find((c) => !found.has(c.entry.id)) ?? candidates[0];
 }
 
 // A report is `{ "findings": [...] }` or a bare array. Each entry needs
@@ -123,7 +150,8 @@ export function scoreReport(expected, report, { taxonomy = loadTaxonomy(), files
       warnings.push(`"${label}": file "${raw.file}" is not a file of this fixture`);
     }
     const item = { title: label, class: cls, file: file ?? normalizePath(raw?.file), status };
-    const hit = file === null ? undefined : index.get(`${cls}|${file}`);
+    const candidates = file === null ? undefined : index.get(`${cls}|${file}`);
+    const hit = candidates && pickCandidate(candidates, file, Number(raw?.line), found);
     const confirmed = status === 'confirmed';
 
     if (hit?.kind === 'finding') {
@@ -230,10 +258,22 @@ export function validateFixture(dir, taxonomy = loadTaxonomy()) {
   const fileSet = new Set(files.map(normalizePath));
   const ids = new Set();
   const pairs = new Map();
-  const claim = (cls, file, id) => {
+  const claim = (cls, file, entry, kind) => {
     const key = `${cls}|${normalizePath(file)}`;
-    if (pairs.has(key)) err(`${id} and ${pairs.get(key)} share class "${cls}" and file "${file}"`);
-    else pairs.set(key, id);
+    const id = entry.id ?? '(no id)';
+    for (const other of pairs.get(key) ?? []) {
+      const separable =
+        kind === 'finding' && other.kind === 'finding' &&
+        normalizePath(entry.files[0]) === normalizePath(file) &&
+        normalizePath(other.entry.files[0]) === normalizePath(file) &&
+        Array.isArray(entry.lines) && Array.isArray(other.entry.lines) &&
+        (entry.lines[1] < other.entry.lines[0] || other.entry.lines[1] < entry.lines[0]);
+      if (!separable) {
+        err(`${id} and ${other.entry.id} share class "${cls}" and file "${file}" and cannot be told apart by line`);
+      }
+    }
+    if (!pairs.has(key)) pairs.set(key, []);
+    pairs.get(key).push({ entry, kind });
   };
   const common = (e, kind) => {
     const id = e.id ?? '(no id)';
@@ -260,8 +300,8 @@ export function validateFixture(dir, taxonomy = loadTaxonomy()) {
     for (const cls of f.also_accept ?? []) {
       if (!(cls in taxonomy.classes)) err(`${id}: also_accept class "${cls}" is not in the taxonomy`);
     }
-    for (const cls of [f.class, ...(f.also_accept ?? [])]) {
-      for (const file of f.files ?? []) claim(cls, file, id);
+    for (const cls of new Set([f.class, ...(f.also_accept ?? [])])) {
+      for (const file of f.files ?? []) claim(cls, file, f, 'finding');
     }
     const [first, last] = Array.isArray(f.lines) ? f.lines : [];
     if (!Number.isInteger(first) || !Number.isInteger(last) || first < 1 || last < first) {
@@ -275,7 +315,7 @@ export function validateFixture(dir, taxonomy = loadTaxonomy()) {
   for (const t of expected.traps ?? []) {
     const id = common(t, 'trap');
     if (!t.why_safe) err(`${id}: no "why_safe"`);
-    for (const file of t.files ?? []) claim(t.class, file, id);
+    for (const file of t.files ?? []) claim(t.class, file, t, 'trap');
   }
 
   for (const file of files.filter(isText)) {

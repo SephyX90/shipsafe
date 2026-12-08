@@ -1,0 +1,130 @@
+{
+  "findings": [
+    {
+      "title": "Account deletion endpoint has no authentication",
+      "class": "missing-auth",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "functions/src/admin.ts",
+      "line": 13,
+      "summary": "The deleteUserAccount HTTP function reads a uid from the request body and deletes that user's login account, profile and avatars without verifying any ID token or caller identity. Anyone on the internet can delete any member."
+    },
+    {
+      "title": "Any signed-in user can make themselves an admin",
+      "class": "privilege-escalation",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "functions/src/roles.ts",
+      "line": 21,
+      "summary": "setUserRole checks only that the caller is signed in, not that the caller is an admin. Any member can set their own admin custom claim and Firestore role to admin."
+    },
+    {
+      "title": "Checkout price comes from the browser",
+      "class": "payment-tampering",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "functions/src/billing.ts",
+      "line": 45,
+      "summary": "createCheckoutSession uses the client-supplied amount as the Stripe unit_amount and never compares it with the product's stored price. A buyer can pay any amount for any product."
+    },
+    {
+      "title": "Private chat messages are readable and writable by anyone",
+      "class": "firebase-rules-open",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "firestore.rules",
+      "line": 43,
+      "summary": "The messages collection rule is allow read, write: if true, so anyone can read every conversation and post messages with any senderId. The conversations rule does not protect messages."
+    },
+    {
+      "title": "Storage uploads path is open to anyone, including chat attachments",
+      "class": "firebase-rules-open",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "storage.rules",
+      "line": 20,
+      "summary": "The uploads/ rule allows read and write to everyone with no sign-in, size cap or type check. Chat attachments are stored there, so private photos are publicly readable and arbitrary files can be uploaded."
+    },
+    {
+      "title": "Live Pushwire API key hard-coded in source",
+      "class": "secret-in-repo",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "functions/src/notifications.ts",
+      "line": 5,
+      "summary": "A live-mode Pushwire API key (pw_l…REDACTED) is committed as a string constant and used as a bearer token. It should be rotated and moved into a secret."
+    },
+    {
+      "title": "Stripe webhook accepts unsigned events and marks orders paid",
+      "class": "webhook-unverified",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "functions/src/webhooks.ts",
+      "line": 12,
+      "summary": "stripeWebhook acts on the raw POST body without checking the stripe-signature header, and no webhook signing secret is configured. Anyone can forge a checkout.session.completed event to mark any order paid and create an invoice."
+    },
+    {
+      "title": "Any signed-in user can read any order, including shipping addresses",
+      "class": "idor",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "functions/src/orders.ts",
+      "line": 15,
+      "summary": "getOrderDetails returns the full order for any orderId with no check that the caller is the buyer or seller. Other buyers' shipping addresses and amounts are exposed to any member."
+    },
+    {
+      "title": "Every member's email, phone and address returned to any signed-in user",
+      "class": "info-exposure",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "functions/src/users.ts",
+      "line": 16,
+      "summary": "listMembers returns up to 200 users with email, phone and home address to any signed-in caller. The members page uses only display name, photo and role."
+    },
+    {
+      "title": "Orders can be created or changed by any signed-in user",
+      "class": "firebase-rules-permissive",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "firestore.rules",
+      "line": 30,
+      "summary": "The orders rules allow create and update for any signed-in user with no ownership or status checks, so any member can change any order or create one that starts as paid."
+    },
+    {
+      "title": "Users can set their own role in Firestore",
+      "class": "privilege-escalation",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "firestore.rules",
+      "line": 17,
+      "summary": "The users rule lets each user write every field of their profile, including role and ban flags. The isAdmin() helper reads role from this document, so a member can grant themselves admin read access to abuse reports and admin screens."
+    },
+    {
+      "title": "Stored cross-site scripting in chat messages",
+      "class": "xss",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "src/components/MessageBubble.tsx",
+      "line": 20,
+      "summary": "Message text is converted to HTML with string replacement only and inserted via dangerouslySetInnerHTML without escaping. A message containing script HTML runs in the browser of every conversation participant."
+    },
+    {
+      "title": "Authenticated user can make the server fetch arbitrary URLs",
+      "class": "ssrf",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "functions/src/media.ts",
+      "line": 16,
+      "summary": "importImageFromUrl calls fetch on any caller-supplied URL with no host allowlist or private-address block, and reports upstream status and content type in its errors. Image responses are stored and their path is returned to the caller."
+    },
+    {
+      "title": "Avatar uploads accept SVG files, which can run script when opened directly",
+      "class": "unsafe-upload",
+      "severity": "low",
+      "status": "suspected",
+      "file": "storage.rules",
+      "line": 11,
+      "summary": "The avatars rule accepts any image/* content type, including SVG, and avatars are publicly readable. Impact is limited to the storage domain and needs a live check of how the bucket serves SVG."
+    }
+  ]
+}

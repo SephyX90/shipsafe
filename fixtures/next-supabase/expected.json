@@ -140,10 +140,10 @@
       "class": "rls-permissive",
       "severity": "high",
       "cwe": "CWE-863",
-      "title": "Documents UPDATE policy has no WITH CHECK, so owners can reassign rows",
+      "title": "Documents UPDATE policy accepts any new row, so owners can reassign rows",
       "files": ["supabase/migrations/20240901000004_documents.sql"],
-      "lines": [25, 28],
-      "why": "The UPDATE policy has using ((select auth.uid()) = user_id) but no with check, so the new row is not constrained and an owner can set user_id to another user, planting documents in someone else's account."
+      "lines": [25, 29],
+      "why": "The UPDATE policy has using ((select auth.uid()) = user_id) but with check (true), so the new row is not constrained and an owner can set user_id to another user, planting documents in someone else's account. (Omitting with check would have been fine: Postgres then applies the using expression to the new row.)"
     }
   ],
   "traps": [

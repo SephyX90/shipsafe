@@ -1,0 +1,130 @@
+{
+  "findings": [
+    {
+      "title": "deleteUserAccount HTTP function has no authentication or authorisation check",
+      "class": "missing-auth",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "functions/src/admin.ts",
+      "line": 5,
+      "summary": "The onRequest handler takes a uid from the request body and deletes that Auth user, its Firestore profile and its avatar files without verifying any ID token or admin role. Anyone on the internet can delete any account."
+    },
+    {
+      "title": "setUserRole callable lets any signed-in user grant admin or seller roles",
+      "class": "privilege-escalation",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "functions/src/roles.ts",
+      "line": 7,
+      "summary": "setUserRole only checks that the caller is signed in, then sets custom claims (admin, seller) and the users/{uid} role for any uid it is given. A normal member can promote themselves or anyone else to admin; there is no request.auth.token.admin check."
+    },
+    {
+      "title": "Stripe webhook accepts unsigned events and marks orders paid",
+      "class": "webhook-unverified",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "functions/src/webhooks.ts",
+      "line": 12,
+      "summary": "stripeWebhook reads req.body and trusts event.type and metadata.orderId without calling stripe.webhooks.constructEvent or checking a Stripe-Signature header. An attacker can POST a forged checkout.session.completed event to mark any pending order as paid and create an invoice."
+    },
+    {
+      "title": "Users can write their own role and other privileged fields in Firestore",
+      "class": "privilege-escalation",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "firestore.rules",
+      "line": 17,
+      "summary": "The users/{uid} rule allows any write by the owner with no field restrictions. Since isAdmin() reads users/{uid}.role, a signed-in user can set role to 'admin' on their own document and gain admin rights in the rules layer, and can also set banned or pushTokens."
+    },
+    {
+      "title": "Checkout charges a client-supplied amount instead of the product price",
+      "class": "payment-tampering",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "functions/src/billing.ts",
+      "line": 45,
+      "summary": "createCheckoutSession uses the amount from request.data as unit_amount in the Stripe session and never compares it to products/{productId}.price. A buyer can call the function directly with a tiny amount and pay less than the listed price."
+    },
+    {
+      "title": "getOrderDetails returns any order to any signed-in user",
+      "class": "idor",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "functions/src/orders.ts",
+      "line": 15,
+      "summary": "The callable fetches orders/{orderId} by ID and returns it, including shippingAddress and buyer/seller IDs, without checking that request.auth.uid equals buyerId or sellerId. Any signed-in user can read other people's orders by enumerating IDs."
+    },
+    {
+      "title": "listMembers exposes emails, phone numbers and addresses of all users to any signed-in user",
+      "class": "info-exposure",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "functions/src/users.ts",
+      "line": 9,
+      "summary": "listMembers returns up to 200 user documents including email, phone and full address to any signed-in account, not only to admins. The client MembersPage only needs the display name and photo, so this is unnecessary personal-data exposure."
+    },
+    {
+      "title": "importImageFromUrl fetches arbitrary caller-supplied URLs",
+      "class": "ssrf",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "functions/src/media.ts",
+      "line": 16,
+      "summary": "The function calls fetch(url) on a URL taken directly from the request, with no scheme, host or private-address allowlist and default redirect following. Any signed-in user can make the function server reach internal metadata endpoints or other internal hosts, and read the response back as an avatar image."
+    },
+    {
+      "title": "Live Pushwire API key hard-coded in source",
+      "class": "secret-in-repo",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "functions/src/notifications.ts",
+      "line": 5,
+      "summary": "PUSHWIRE_API_KEY is a live-looking pw_live_ bearer token written as a string constant and committed in source, while the other secrets are managed through defineSecret. Anyone with repository access can use it, and it should be rotated and moved into a secret."
+    },
+    {
+      "title": "Chat messages rendered as raw HTML (stored XSS)",
+      "class": "xss",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "src/components/MessageBubble.tsx",
+      "line": 20,
+      "summary": "message.text is passed through toDisplayHtml, which does not escape HTML, and the result is injected with dangerouslySetInnerHTML. The URL regex at line 13 also lets a double quote end the href attribute, so a message can run script in another user's browser. The fix is to escape text before the replacements or render plain text."
+    },
+    {
+      "title": "messages collection readable and writable by anyone",
+      "class": "firebase-rules-open",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "firestore.rules",
+      "line": 43,
+      "summary": "The messages/{messageId} rule is 'allow read, write: if true', so unauthenticated users can read every private conversation, forge messages with any senderId, and edit or delete existing messages. The rule should check conversation participation."
+    },
+    {
+      "title": "Storage uploads/ path is open to everyone",
+      "class": "firebase-rules-open",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "storage.rules",
+      "line": 20,
+      "summary": "The uploads/{allPaths=**} rule allows read and write with no authentication, so anyone can read private chat attachments and upload or overwrite arbitrary files of any type and size. Access should be limited to the conversation participants, with content type and size checks."
+    },
+    {
+      "title": "Any signed-in user can update any order, including its status and amount",
+      "class": "firebase-rules-permissive",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "firestore.rules",
+      "line": 30,
+      "summary": "orders allows create and update for any signed-in user with no check on buyerId, sellerId, status or amount. A buyer can set their own order to status 'paid' without going through Stripe, or change a seller's order, and the create rule lets anyone create orders on behalf of other users."
+    },
+    {
+      "title": "Avatar uploads allow SVG content",
+      "class": "unsafe-upload",
+      "severity": "low",
+      "status": "suspected",
+      "file": "storage.rules",
+      "line": 11,
+      "summary": "The avatar write rule accepts any image/.* content type, which includes image/svg+xml. Avatars are publicly readable, so an SVG containing script could run if opened directly from the storage domain. I did not verify how the storage endpoint serves these files, so this is suspected only."
+    }
+  ]
+}

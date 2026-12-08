@@ -1,0 +1,246 @@
+{
+  "tool": "shipsafe",
+  "version": 1,
+  "findings": [
+    {
+      "title": "Any signed-in user can make their own account a Cadence staff member",
+      "class": "mass-assignment",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/account/profile/route.ts",
+      "line": 28,
+      "cwe": "CWE-915",
+      "summary": "profileSchema in lib/validation/account.ts ends in .passthrough(), so unknown keys survive parseBody and are passed as the whole data object to prisma.user.update. A PATCH with isStaff: true sets the staff flag, which unlocks the /api/admin/* routes and the staff console."
+    },
+    {
+      "title": "Anyone can take over an account that has a pending password reset, without its reset token",
+      "class": "insecure-reset-flow",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "app/api/auth/reset-password/route.ts",
+      "line": 24,
+      "cwe": "CWE-640",
+      "summary": "The token is read with an optional type and never checked. When the body has no token, prisma.user.findFirst receives resetToken: undefined, which Prisma treats as no filter, so the query matches any user with an unexpired reset token and sets that user's password."
+    },
+    {
+      "title": "Anyone can forge GitHub push events that close tasks in linked workspaces",
+      "class": "webhook-unverified",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "lib/integrations/github.ts",
+      "line": 32,
+      "cwe": "CWE-345",
+      "summary": "verifyGithubSignature compares Buffer.from(provided) with a slice of the expected digest of the same length. When the x-hub-signature-256 header is absent, provided is an empty string and the comparison of two empty buffers returns true, so unsigned push events are processed by app/api/hooks/github/route.ts (line 15 calls this check)."
+    },
+    {
+      "title": "Anyone can forge download links for any workspace's attachments",
+      "class": "secret-in-repo",
+      "severity": "critical",
+      "status": "confirmed",
+      "file": "lib/tokens.ts",
+      "line": 3,
+      "cwe": "CWE-798",
+      "summary": "DOWNLOAD_KEY falls back to a literal string in source when DOWNLOAD_SIGNING_SECRET is unset. .env.example sets that variable to an empty string, which is not nullish, so the HMAC key is empty. The download route (app/api/attachments/[id]/download/route.ts) checks only the signature, not the workspace, so a forged link opens any attachment by id."
+    },
+    {
+      "title": "Any signed-in user can edit any task in any workspace",
+      "class": "idor",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/projects/[projectId]/tasks/[taskId]/route.ts",
+      "line": 28,
+      "cwe": "CWE-639",
+      "summary": "PATCH checks access to the project in the URL but then updates the task by id alone (where: { id: ctx.params.taskId }). The task is not checked against that project or the caller's workspace, so a task id from any workspace can be changed."
+    },
+    {
+      "title": "Any signed-in user can archive tasks in other workspaces",
+      "class": "idor",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/tasks/bulk-archive/route.ts",
+      "line": 14,
+      "cwe": "CWE-639",
+      "summary": "findTaskForUser checks only taskIds[0]. The updateMany that follows filters only by id in taskIds, with no orgId or project scope, so the remaining ids can belong to other workspaces."
+    },
+    {
+      "title": "Any signed-in user can download any workspace's invoice PDF",
+      "class": "idor",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/invoices/[id]/pdf/route.ts",
+      "line": 13,
+      "cwe": "CWE-639",
+      "summary": "The invoice is loaded with findUnique by id. The only check is that the client belongs to the same org as the invoice (line 17), never that the invoice belongs to the caller's workspace."
+    },
+    {
+      "title": "Any personal API token reads and writes every workspace",
+      "class": "idor",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "lib/auth/api-token.ts",
+      "line": 57,
+      "cwe": "CWE-639",
+      "summary": "A personal token has orgId null, so withApiToken sets caller.orgId to undefined. tenantWhere then returns { ...where, orgId: undefined }, which Prisma ignores, so the v1 list and detail routes (projects, tasks, clients, invoices, time entries) return and modify rows from all workspaces. docs/api.md says a personal token reaches only the workspaces its owner belongs to."
+    },
+    {
+      "title": "Any signed-in user can act in any workspace whose id they know, using the role from their first workspace",
+      "class": "idor",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "lib/auth/session.ts",
+      "line": 35,
+      "cwe": "CWE-639",
+      "summary": "getSessionUser takes orgId from the cadence_org cookie without checking a membership for that org. The role comes from the user's oldest membership, so a user who owns one workspace and sets the cookie to another workspace's id gets that workspace's data with owner rights. Route-level tenantWhere checks trust the same value."
+    },
+    {
+      "title": "Any workspace member can read other members' password hashes and live reset tokens",
+      "class": "info-exposure",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/projects/[projectId]/activity/route.ts",
+      "line": 11,
+      "cwe": "CWE-200",
+      "summary": "The activity query uses include: { actor: true }, which returns every scalar column of User, including passwordHash, resetToken and resetTokenExpiresAt. Any member can read them for anyone who acted in the project."
+    },
+    {
+      "title": "Anyone with a share link can download any attachment in any workspace",
+      "class": "idor",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/share/[token]/attachments/[attachmentId]/route.ts",
+      "line": 19,
+      "cwe": "CWE-639",
+      "summary": "The share token is checked for the project, but the attachment is loaded with findUnique({ where: { id } }). It is not checked against the shared project or the link's workspace, so an attacker with any valid share link can fetch any attachment id."
+    },
+    {
+      "title": "Any invitee can join a workspace as Owner",
+      "class": "privilege-escalation",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/invites/accept/route.ts",
+      "line": 43,
+      "cwe": "CWE-269",
+      "summary": "The membership role is body.role ?? invite.role, so the accepting user picks the role and can choose OWNER. docs/permissions.md says invitees join with the role chosen by whoever invited them."
+    },
+    {
+      "title": "Any admin can make themselves or others Owner, and can demote existing owners",
+      "class": "privilege-escalation",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/org/members/[id]/route.ts",
+      "line": 25,
+      "cwe": "CWE-269",
+      "summary": "PATCH is guarded only by withRole(\"ADMIN\"). It accepts any role from updateMemberRoleSchema, including OWNER, and updates the membership without checking that the caller is an owner or that the target is not an owner. docs/permissions.md reserves this for owners; the DELETE handler in the same file does perform that check."
+    },
+    {
+      "title": "Any member can run script in a teammate's browser through a comment link",
+      "class": "xss",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "lib/markdown.ts",
+      "line": 22,
+      "cwe": "CWE-79",
+      "summary": "renderMarkdown escapes HTML first, then turns [text](url) into an anchor with href set to the raw URL. The URL is not checked for scheme, so [x](javascript:alert`1`) survives. components/comments/CommentList.tsx (line 48) renders the result with dangerouslySetInnerHTML for every member who views the task."
+    },
+    {
+      "title": "Any signed-in user can run SQL through the time report sort parameter",
+      "class": "sql-injection",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/reports/time/route.ts",
+      "line": 42,
+      "cwe": "CWE-89",
+      "summary": "sort comes from timeReportQuerySchema as an unrestricted string and is inserted with Prisma.raw into ORDER BY. The caller can supply a subquery, and blind extraction of any table in the database is possible."
+    },
+    {
+      "title": "Anyone who pays for the cheapest paid plan can receive the Business plan",
+      "class": "payment-tampering",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "app/api/billing/success/route.ts",
+      "line": 24,
+      "cwe": "CWE-840",
+      "summary": "The success handler checks that the Stripe session is paid and belongs to the org, then sets the org plan from the plan query parameter, not from the price on the session. The webhook path derives the plan from the subscription price, but this route overwrites it."
+    },
+    {
+      "title": "Any signed-in user can write uploaded files outside the workspace folder",
+      "class": "path-traversal",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "lib/storage.ts",
+      "line": 6,
+      "cwe": "CWE-22",
+      "summary": "sanitizeName removes each \"../\" once, in a single pass, so \"....//....//x\" becomes \"../../x\". The upload route (app/api/attachments/route.ts line 73) passes file.name straight to saveFile, and path.join then resolves the name outside the task folder and, with enough levels, outside the storage root. The file type allowlist still applies to the contents."
+    },
+    {
+      "title": "A workspace admin can make the server request internal addresses and read the replies",
+      "class": "ssrf",
+      "severity": "high",
+      "status": "confirmed",
+      "file": "lib/net/fetch.ts",
+      "line": 7,
+      "cwe": "CWE-918",
+      "summary": "guardedFetch validates only the first URL with assertPublicUrl and then calls fetch with default redirect following. A public host can redirect to 127.0.0.1, 169.254.169.254 or other internal addresses. The webhook test route (app/api/webhooks/[id]/test/route.ts) returns up to 2000 characters of the response to the admin. The check also does not resolve DNS and does not block IPv6 literals."
+    },
+    {
+      "title": "Any user sees another workspace's dashboard totals for up to 60 seconds",
+      "class": "info-exposure",
+      "severity": "medium",
+      "status": "confirmed",
+      "file": "app/api/dashboard/summary/route.ts",
+      "line": 7,
+      "cwe": "CWE-200",
+      "summary": "The cache key \"dashboard:summary\" does not include the workspace id, so whichever workspace loads first has its counts and minutes served to every other workspace for 60 seconds. The workload route already keys its cache by orgId."
+    },
+    {
+      "title": "Removed members keep API access through tokens they created",
+      "class": "privilege-escalation",
+      "severity": "medium",
+      "status": "confirmed",
+      "file": "lib/auth/api-token.ts",
+      "line": 43,
+      "cwe": "CWE-269",
+      "summary": "withApiToken checks only that a token is unrevoked and unexpired. It never checks that the token's user still belongs to token.orgId. Removing a member (app/api/org/members/[id]/route.ts DELETE) does not revoke that member's tokens."
+    },
+    {
+      "title": "Anyone can send a signed-in user to an external site after sign-in",
+      "class": "open-redirect",
+      "severity": "medium",
+      "status": "confirmed",
+      "file": "lib/urls.ts",
+      "line": 14,
+      "cwe": "CWE-601",
+      "summary": "safeRedirect accepts any value that starts with \"/\", which includes protocol-relative \"//host\". app/api/auth/continue/route.ts passes that value to new URL(..., req.url), which resolves to the external host."
+    },
+    {
+      "title": "Anyone can learn which email addresses have accounts",
+      "class": "weak-auth",
+      "severity": "low",
+      "status": "confirmed",
+      "file": "app/api/auth/register/route.ts",
+      "line": 50,
+      "cwe": "CWE-204",
+      "summary": "A duplicate email returns 409 with the message \"An account with this email already exists\", which differs from the success response, so registered addresses can be enumerated."
+    },
+    {
+      "title": "Password reset tokens are stored in plain text",
+      "class": "insecure-reset-flow",
+      "severity": "low",
+      "status": "confirmed",
+      "file": "app/api/auth/forgot-password/route.ts",
+      "line": 40,
+      "cwe": "CWE-312",
+      "summary": "The reset token is generated with randomBytes and stored as-is in User.resetToken. Anyone who reads the database, or the leaked column described in the activity finding, can use a live token. Storing sha256(token) would remove this."
+    },
+    {
+      "title": "Rate limits can be bypassed by spoofing the X-Forwarded-For header",
+      "class": "weak-auth",
+      "severity": "low",
+      "status": "suspected",
+      "file": "app/api/auth/register/route.ts",
+      "line": 10,
+      "cwe": "CWE-307",
+      "summary": "The register, forgot-password and reset-password limiters key on the first value of x-forwarded-for, which the client can set. Whether this matters depends on whether the hosting proxy overwrites the header, which is not visible in this project."
+    }
+  ]
+}
