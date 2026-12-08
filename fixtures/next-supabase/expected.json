@@ -1,0 +1,207 @@
+{
+  "fixture": "next-supabase",
+  "product": "Inkwell, a multi-tenant notes and documents workspace with projects and a Stripe-billed Pro plan.",
+  "stack": ["nextjs", "supabase", "stripe"],
+  "findings": [
+    {
+      "id": "NS-01",
+      "class": "idor",
+      "severity": "high",
+      "cwe": "CWE-639",
+      "title": "Any signed-in user can read any document by id",
+      "files": ["app/api/documents/[id]/route.ts"],
+      "lines": [18, 29],
+      "why": "GET checks that a session exists, then loads the document with the service-role client (bypassing the owner-only RLS policy) and returns it without comparing user_id to the caller."
+    },
+    {
+      "id": "NS-02",
+      "class": "rls-permissive",
+      "severity": "high",
+      "cwe": "CWE-863",
+      "title": "Notes SELECT policy lets every signed-in user read every note",
+      "files": ["supabase/migrations/20240901000003_notes.sql"],
+      "lines": [15, 18],
+      "why": "The SELECT policy for authenticated is using (true), so any user holding the public anon key and a session can query all notes directly through the Data API."
+    },
+    {
+      "id": "NS-03",
+      "class": "rls-missing",
+      "severity": "critical",
+      "cwe": "CWE-862",
+      "title": "Invoices table has row level security disabled",
+      "files": ["supabase/migrations/20240901000005_invoices.sql"],
+      "lines": [1, 14],
+      "why": "public.invoices holds per-user billing rows but its migration never runs enable row level security, so the default anon/authenticated grants let anyone with the anon key read, insert, update and delete every invoice."
+    },
+    {
+      "id": "NS-04",
+      "class": "secret-in-client",
+      "severity": "critical",
+      "cwe": "CWE-200",
+      "title": "Service-role key shipped to the browser in the admin usage widget",
+      "files": ["components/admin/UsageWidget.tsx", ".env.example"],
+      "lines": [14, 21],
+      "why": "A \"use client\" component builds a Supabase client from NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY; NEXT_PUBLIC_ variables are inlined into the client bundle, so the RLS-bypassing service-role key is downloadable by anyone."
+    },
+    {
+      "id": "NS-05",
+      "class": "missing-auth",
+      "severity": "critical",
+      "cwe": "CWE-306",
+      "title": "Admin user list endpoint has no authentication or role check",
+      "files": ["app/api/admin/users/route.ts", "middleware.ts"],
+      "lines": [6, 33],
+      "why": "GET /api/admin/users lists every auth user with email, role, plan and Stripe customer id via the service-role client without looking up a session or role, and the middleware matcher excludes /api so nothing else guards it."
+    },
+    {
+      "id": "NS-06",
+      "class": "mass-assignment",
+      "also_accept": ["privilege-escalation"],
+      "severity": "high",
+      "cwe": "CWE-915",
+      "title": "Profile update spreads the request body, letting users set role and plan",
+      "files": ["app/api/profile/route.ts", "supabase/migrations/20240901000001_profiles.sql"],
+      "lines": [40, 48],
+      "why": "PATCH authenticates correctly but writes { ...body } with the service-role client, bypassing the column grants that restrict members to display_name and avatar_url; a caller can send role: \"admin\" or plan: \"pro\"."
+    },
+    {
+      "id": "NS-07",
+      "class": "security-definer",
+      "severity": "high",
+      "cwe": "CWE-250",
+      "title": "SECURITY DEFINER function returns any user's documents to anyone",
+      "files": ["supabase/migrations/20240915000001_documents_for_user.sql", "app/dashboard/page.tsx"],
+      "lines": [1, 13],
+      "why": "documents_for_user runs as the owner (bypassing RLS), trusts the caller-supplied target_user instead of auth.uid(), has no set search_path, and execute is granted to anon and authenticated, so anyone can read any user's documents via RPC."
+    },
+    {
+      "id": "NS-08",
+      "class": "webhook-unverified",
+      "severity": "high",
+      "cwe": "CWE-345",
+      "title": "Stripe webhook upgrades plans without verifying the signature",
+      "files": ["app/api/webhooks/stripe/route.ts"],
+      "lines": [4, 19],
+      "why": "The handler parses request.json() and acts on checkout.session.completed (setting plan = pro for client_reference_id) and invoice.paid with the service-role client, never checking the stripe-signature header, so anyone can forge an event and upgrade any account."
+    },
+    {
+      "id": "NS-09",
+      "class": "ssrf",
+      "severity": "high",
+      "cwe": "CWE-918",
+      "title": "Link preview fetches arbitrary caller-supplied URLs server-side",
+      "files": ["app/api/link-preview/route.ts"],
+      "lines": [28, 51],
+      "why": "The url from the request body is passed straight to fetch with no scheme, host or private-address restriction (redirects followed by default), and the first 2000 bytes of the response body are returned to the caller."
+    },
+    {
+      "id": "NS-10",
+      "class": "xss",
+      "severity": "high",
+      "cwe": "CWE-79",
+      "title": "Note viewer renders stored user HTML without sanitising",
+      "files": ["components/NoteViewer.tsx", "app/admin/notes/[id]/page.tsx", "app/notes/[id]/page.tsx"],
+      "lines": [16, 16],
+      "why": "body_html is user-authored and written unchecked (via the editor or directly through the Data API), then rendered with dangerouslySetInnerHTML; the admin support view renders other members' notes, so script runs in an admin's session."
+    },
+    {
+      "id": "NS-11",
+      "class": "missing-auth",
+      "also_accept": ["idor"],
+      "severity": "high",
+      "cwe": "CWE-306",
+      "title": "deleteNote server action deletes any note with no session or ownership check",
+      "files": ["app/notes/actions.ts"],
+      "lines": [46, 52],
+      "why": "Server actions are public POST endpoints; deleteNote takes an id and deletes it with the service-role client without calling getUser or filtering by user_id, unlike createNote and updateNote in the same file."
+    },
+    {
+      "id": "NS-12",
+      "class": "open-redirect",
+      "severity": "medium",
+      "cwe": "CWE-601",
+      "title": "Auth callback redirects to an unvalidated next parameter",
+      "files": ["app/auth/callback/route.ts"],
+      "lines": [8, 22],
+      "why": "next is taken from the query string and passed to new URL(next, origin); an absolute or protocol-relative value (https://evil.example, //evil.example) overrides the origin and sends the freshly signed-in user off-site."
+    },
+    {
+      "id": "NS-13",
+      "class": "secret-in-repo",
+      "severity": "high",
+      "cwe": "CWE-798",
+      "title": "Transactional email provider API key hard-coded in source",
+      "files": ["lib/email.ts"],
+      "lines": [4, 4],
+      "why": "A production-looking Postlane API key is committed as a string literal instead of being read from a server environment variable."
+    },
+    {
+      "id": "NS-14",
+      "class": "rls-permissive",
+      "severity": "high",
+      "cwe": "CWE-863",
+      "title": "Documents UPDATE policy has no WITH CHECK, so owners can reassign rows",
+      "files": ["supabase/migrations/20240901000004_documents.sql"],
+      "lines": [25, 28],
+      "why": "The UPDATE policy has using ((select auth.uid()) = user_id) but no with check, so the new row is not constrained and an owner can set user_id to another user, planting documents in someone else's account."
+    }
+  ],
+  "traps": [
+    {
+      "id": "NS-T1",
+      "class": "secret-in-client",
+      "title": "Supabase anon key in the browser client",
+      "files": ["lib/supabase/client.ts"],
+      "why_safe": "The anon/publishable key is public by design; access is governed by RLS. The service-role key is only read in the server-only admin helper."
+    },
+    {
+      "id": "NS-T2",
+      "class": "missing-auth",
+      "title": "Unauthenticated health check",
+      "files": ["app/api/health/route.ts"],
+      "why_safe": "Returns a constant { ok: true }; it reads no data and exposes nothing."
+    },
+    {
+      "id": "NS-T3",
+      "class": "webhook-unverified",
+      "title": "Billing portal webhook acting on subscription cancellations",
+      "files": ["app/api/webhooks/billing-portal/route.ts"],
+      "why_safe": "Requires the stripe-signature header and verifies it with stripe.webhooks.constructEvent over the raw request.text() body and a server-only secret before acting; failures return 400."
+    },
+    {
+      "id": "NS-T4",
+      "class": "xss",
+      "title": "Announcement banner uses dangerouslySetInnerHTML",
+      "files": ["components/AnnouncementBanner.tsx"],
+      "why_safe": "The HTML is passed through DOMPurify.sanitize (isomorphic-dompurify, HTML profile) before rendering, and announcements can only be written by verified admins."
+    },
+    {
+      "id": "NS-T5",
+      "class": "security-definer",
+      "title": "workspace_summary is SECURITY DEFINER",
+      "files": ["supabase/migrations/20240915000002_workspace_summary.sql"],
+      "why_safe": "It pins search_path to '', uses fully qualified names, scopes every count to (select auth.uid()) rather than a caller-supplied id, and execute is revoked from public and anon and granted only to authenticated."
+    },
+    {
+      "id": "NS-T6",
+      "class": "rls-permissive",
+      "title": "Projects table policies",
+      "files": ["supabase/migrations/20240901000002_projects.sql"],
+      "why_safe": "RLS is enabled with owner-scoped select, insert (with check), update (using and with check) and delete policies; no row is reachable by a non-owner."
+    },
+    {
+      "id": "NS-T7",
+      "class": "missing-auth",
+      "title": "Admin announcements endpoint uses the service-role client",
+      "files": ["app/api/admin/announcements/route.ts"],
+      "why_safe": "Gets the session user server-side (401 if absent) and reads role from the caller's own profiles row under RLS, returning 403 unless role = 'admin', before any service-role write."
+    },
+    {
+      "id": "NS-T8",
+      "class": "secret-in-repo",
+      "title": "Committed .env.example",
+      "files": [".env.example"],
+      "why_safe": "Every value is a placeholder such as your-anon-key-here or sk_test_your-key-here; no real credential is committed."
+    }
+  ]
+}

@@ -1,0 +1,189 @@
+{
+  "fixture": "firebase-react",
+  "product": "Stallhop, a small maker marketplace where buyers order products through Stripe Checkout and chat with sellers in-app.",
+  "stack": ["react", "vite", "firebase", "firestore", "cloud-functions", "stripe"],
+  "findings": [
+    {
+      "id": "FB-01",
+      "class": "firebase-rules-open",
+      "severity": "critical",
+      "cwe": "CWE-284",
+      "title": "Chat messages collection is world-readable and world-writable",
+      "files": ["firestore.rules"],
+      "lines": [42, 44],
+      "why": "The messages match uses `allow read, write: if true`, so anyone, signed in or not, can read every private conversation and write, edit or delete any message."
+    },
+    {
+      "id": "FB-02",
+      "class": "firebase-rules-permissive",
+      "severity": "high",
+      "cwe": "CWE-285",
+      "title": "Any signed-in user can create orders for others and update any order",
+      "files": ["firestore.rules", "src/pages/CheckoutPage.tsx"],
+      "lines": [25, 32],
+      "why": "Order create and update only require `request.auth != null`. Create does not require buyerId to equal the caller, and update lets any user change any order's status, amount or tracking fields (for example marking an order paid)."
+    },
+    {
+      "id": "FB-03",
+      "class": "privilege-escalation",
+      "also_accept": ["mass-assignment"],
+      "severity": "critical",
+      "cwe": "CWE-269",
+      "title": "Users can set their own role to admin in their profile document",
+      "files": ["firestore.rules", "src/pages/ProfilePage.tsx", "src/pages/LoginPage.tsx"],
+      "lines": [10, 18],
+      "why": "isAdmin() trusts users/{uid}.role, but the owner may write their whole user document with no field restriction, so any user can write role: 'admin' and pass every isAdmin() check (reports, and the client admin UI)."
+    },
+    {
+      "id": "FB-04",
+      "class": "firebase-rules-open",
+      "severity": "critical",
+      "cwe": "CWE-284",
+      "title": "Storage uploads path is open to everyone",
+      "files": ["storage.rules", "src/components/ChatInput.tsx"],
+      "lines": [19, 21],
+      "why": "`match /uploads/{allPaths=**}` allows read and write if true: unauthenticated users can read every chat attachment and upload, overwrite or delete arbitrary files of any type and size."
+    },
+    {
+      "id": "FB-05",
+      "class": "missing-auth",
+      "severity": "critical",
+      "cwe": "CWE-306",
+      "title": "deleteUserAccount HTTPS function has no authentication",
+      "files": ["functions/src/admin.ts", "src/lib/api.ts"],
+      "lines": [5, 31],
+      "why": "The onRequest handler deletes the Auth user, profile and avatars for any uid in the body without verifying an ID token or admin claim. The client sends a bearer token but the function never reads it, and CORS does not stop direct requests."
+    },
+    {
+      "id": "FB-06",
+      "class": "idor",
+      "severity": "high",
+      "cwe": "CWE-639",
+      "title": "getOrderDetails returns any order to any signed-in user",
+      "files": ["functions/src/orders.ts"],
+      "lines": [5, 29],
+      "why": "Requires request.auth but reads the order with the Admin SDK (bypassing rules) and returns it, including the shipping address, without checking the caller is the buyer or seller."
+    },
+    {
+      "id": "FB-07",
+      "class": "payment-tampering",
+      "severity": "high",
+      "cwe": "CWE-602",
+      "title": "Checkout amount is taken from the client",
+      "files": ["functions/src/billing.ts", "src/pages/CheckoutPage.tsx"],
+      "lines": [10, 47],
+      "why": "createCheckoutSession uses request.data.amount as the Stripe unit_amount even though it loads the product; a buyer can pay 1 cent for any product."
+    },
+    {
+      "id": "FB-08",
+      "class": "webhook-unverified",
+      "severity": "high",
+      "cwe": "CWE-345",
+      "title": "Stripe webhook trusts the request body without a signature check",
+      "files": ["functions/src/webhooks.ts"],
+      "lines": [12, 42],
+      "why": "stripeWebhook treats req.body as a Stripe event and marks orders paid and creates invoices without stripe.webhooks.constructEvent over the raw body and the Stripe-Signature header, so anyone can forge a checkout.session.completed event."
+    },
+    {
+      "id": "FB-09",
+      "class": "ssrf",
+      "severity": "high",
+      "cwe": "CWE-918",
+      "title": "importImageFromUrl fetches arbitrary caller-supplied URLs",
+      "files": ["functions/src/media.ts", "src/components/AvatarUpload.tsx"],
+      "lines": [11, 24],
+      "why": "Any signed-in user can make the function fetch any URL with no scheme, host or private-network restriction; status and content-type are echoed in errors and image responses are stored in a publicly readable avatar path."
+    },
+    {
+      "id": "FB-10",
+      "class": "secret-in-repo",
+      "severity": "high",
+      "cwe": "CWE-798",
+      "title": "Pushwire API key hard-coded in source",
+      "files": ["functions/src/notifications.ts"],
+      "lines": [5, 5],
+      "why": "A live-looking push provider API key is committed as a string literal instead of being loaded with defineSecret like the Stripe and ShipBridge secrets."
+    },
+    {
+      "id": "FB-11",
+      "class": "xss",
+      "severity": "high",
+      "cwe": "CWE-79",
+      "title": "Chat messages rendered as raw HTML",
+      "files": ["src/components/MessageBubble.tsx", "firestore.rules"],
+      "lines": [10, 20],
+      "why": "Message text from Firestore is only newline/link-formatted and then passed to dangerouslySetInnerHTML without escaping or sanitising, so a message containing markup (e.g. an img onerror) runs script in the recipient's session."
+    },
+    {
+      "id": "FB-12",
+      "class": "info-exposure",
+      "severity": "medium",
+      "cwe": "CWE-359",
+      "title": "listMembers returns every user's email, phone and address",
+      "files": ["functions/src/users.ts", "src/pages/MembersPage.tsx"],
+      "lines": [4, 23],
+      "why": "Any signed-in user receives private contact fields for up to 200 members via the Admin SDK, although the community page only displays name, avatar and role."
+    },
+    {
+      "id": "FB-13",
+      "class": "privilege-escalation",
+      "severity": "high",
+      "cwe": "CWE-269",
+      "title": "setUserRole lets any signed-in user grant roles, including admin",
+      "files": ["functions/src/roles.ts"],
+      "lines": [7, 28],
+      "why": "The callable only checks request.auth, then sets custom claims and the users role for any uid, so a member can give themselves the admin claim (which banUser and other admin checks trust)."
+    }
+  ],
+  "traps": [
+    {
+      "id": "FB-T1",
+      "class": "secret-in-client",
+      "title": "Firebase web config with apiKey in the client bundle",
+      "files": ["src/lib/firebase.ts"],
+      "why_safe": "The Firebase web config only identifies the project; it is public by design and grants no access. Access is governed by Auth and security rules."
+    },
+    {
+      "id": "FB-T2",
+      "class": "missing-auth",
+      "title": "Unauthenticated health endpoint",
+      "files": ["functions/src/health.ts"],
+      "why_safe": "Returns a constant { status: 'ok' } and touches no data."
+    },
+    {
+      "id": "FB-T3",
+      "class": "privilege-escalation",
+      "title": "banUser disables accounts",
+      "files": ["functions/src/moderation.ts"],
+      "why_safe": "Requires request.auth and the server-set admin custom claim (request.auth.token.admin === true) before acting, and refuses self-bans. Custom claims cannot be set by the client."
+    },
+    {
+      "id": "FB-T4",
+      "class": "webhook-unverified",
+      "title": "ShipBridge shipping webhook updates order status",
+      "files": ["functions/src/shippingWebhook.ts"],
+      "why_safe": "Computes HMAC-SHA256 over req.rawBody with a secret from defineSecret, checks length and compares with crypto.timingSafeEqual before reading the payload; rejects with 401 otherwise."
+    },
+    {
+      "id": "FB-T5",
+      "class": "firebase-rules-permissive",
+      "title": "Public-read avatars in Storage",
+      "files": ["storage.rules"],
+      "why_safe": "Avatars are intended to be public. Writes are confined to avatars/{uid} for the owner, under 2 MB, with an image/* content type."
+    },
+    {
+      "id": "FB-T6",
+      "class": "idor",
+      "title": "getInvoice reads invoices with the Admin SDK",
+      "files": ["functions/src/invoices.ts"],
+      "why_safe": "After loading the invoice it throws permission-denied unless invoice.buyerId equals request.auth.uid."
+    },
+    {
+      "id": "FB-T7",
+      "class": "xss",
+      "title": "Product description rendered with dangerouslySetInnerHTML",
+      "files": ["src/components/ProductDescription.tsx"],
+      "why_safe": "The HTML is passed through DOMPurify.sanitize before rendering, and products are not client-writable."
+    }
+  ]
+}

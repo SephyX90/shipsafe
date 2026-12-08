@@ -1,0 +1,9 @@
+node_modules/
+out/
+*.log
+.DS_Store
+Thumbs.db
+
+# Fixture env files are part of the fixture; real ones never belong here.
+/.env
+/.env.*

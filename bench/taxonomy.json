@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "severities": ["critical", "high", "medium", "low"],
+  "statuses": ["confirmed", "suspected", "unverified"],
+  "classes": {
+    "missing-auth": "An endpoint, server action or function that changes or returns protected data with no authentication check at all.",
+    "idor": "The caller is authenticated but the code never checks that the requested object belongs to them (BOLA / CWE-639).",
+    "privilege-escalation": "A normal user can grant themselves, or act with, a higher role than they hold.",
+    "mass-assignment": "Request data is written to a record wholesale, letting the caller set fields they must not control.",
+    "sql-injection": "Attacker input is concatenated or interpolated into a SQL statement.",
+    "command-injection": "Attacker input reaches a shell command or process spawn unescaped.",
+    "path-traversal": "Attacker input chooses a filesystem path without being confined to an intended directory.",
+    "ssrf": "The server fetches a URL chosen by the caller with no allowlist or network restriction.",
+    "xss": "Attacker-controlled markup is rendered as HTML without sanitisation.",
+    "open-redirect": "A redirect target is taken from the request without validation.",
+    "unsafe-upload": "Uploaded files are stored or served without restricting type, name, size or location.",
+    "rls-missing": "A table in an exposed schema holds user data and has row level security disabled.",
+    "rls-permissive": "Row level security is enabled but a policy lets users read or write rows that are not theirs.",
+    "security-definer": "A SECURITY DEFINER function runs with elevated rights and can be abused by the caller.",
+    "firebase-rules-open": "A Firestore or Storage rule grants access to everyone, signed in or not.",
+    "firebase-rules-permissive": "A Firestore or Storage rule requires sign-in but does not confine access to the owner or validate the data written.",
+    "secret-in-repo": "A live-looking credential or signing secret is hard-coded in source or committed configuration.",
+    "secret-in-client": "A server-only credential is shipped in code or environment variables that reach the browser.",
+    "webhook-unverified": "A webhook handler acts on a payload without verifying the sender's signature.",
+    "payment-tampering": "A price, amount, plan or entitlement is taken from the client instead of the server's own records.",
+    "jwt-misuse": "A token is decoded or trusted without verifying its signature, algorithm or expiry.",
+    "insecure-reset-flow": "A password reset, invite or verification token is predictable, never expires or is not invalidated after use.",
+    "cors-misconfig": "Cross-origin requests with credentials are allowed from arbitrary origins.",
+    "info-exposure": "A response returns sensitive fields (password hashes, tokens, other users' personal data) the caller should not see."
+  }
+}

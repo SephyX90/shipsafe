@@ -1,0 +1,209 @@
+{
+  "fixture": "next-prisma-authjs",
+  "product": "Deskline, a multi-organisation helpdesk and ticketing SaaS with projects, attachments, reporting, a bearer-token public API and per-seat Stripe billing.",
+  "stack": ["nextjs", "prisma", "postgresql", "nextauth", "stripe"],
+  "findings": [
+    {
+      "id": "NP-01",
+      "class": "idor",
+      "severity": "high",
+      "cwe": "CWE-639",
+      "title": "Any signed-in user can read any organisation's ticket by id",
+      "files": ["app/api/tickets/[id]/route.ts"],
+      "lines": [11, 30],
+      "why": "GET requires a session but loads the ticket with findUnique({ where: { id } }) and never compares ticket.orgId to the caller's orgId, exposing the ticket, its comments and attachment metadata across tenants."
+    },
+    {
+      "id": "NP-02",
+      "class": "privilege-escalation",
+      "severity": "high",
+      "cwe": "CWE-269",
+      "title": "Any org member can change any member's role, including their own to OWNER",
+      "files": ["app/api/org/members/[id]/route.ts", "lib/session.ts"],
+      "lines": [10, 27],
+      "why": "PATCH scopes the update to the caller's org but never checks isOrgAdmin (or any role) for the caller, so an AGENT can promote themselves or demote the owner."
+    },
+    {
+      "id": "NP-03",
+      "class": "mass-assignment",
+      "also_accept": ["privilege-escalation"],
+      "severity": "high",
+      "cwe": "CWE-915",
+      "title": "Profile update writes the raw request body to the User row",
+      "files": ["app/api/account/route.ts"],
+      "lines": [15, 31],
+      "why": "PATCH /api/account passes the parsed JSON body as prisma.user.update({ data: body }), letting the caller set role, isStaff, orgId, emailVerified or passwordHash."
+    },
+    {
+      "id": "NP-04",
+      "class": "sql-injection",
+      "severity": "critical",
+      "cwe": "CWE-89",
+      "title": "Ticket search interpolates q into $queryRawUnsafe",
+      "files": ["app/api/tickets/search/route.ts"],
+      "lines": [16, 27],
+      "why": "The q query parameter is inserted into the SQL string with a template literal inside ILIKE '%...%' and run with $queryRawUnsafe; only orgId is bound as a parameter, so q can break out and read other tenants' data."
+    },
+    {
+      "id": "NP-05",
+      "class": "missing-auth",
+      "also_accept": ["idor"],
+      "severity": "high",
+      "cwe": "CWE-306",
+      "title": "Ticket CSV export has no authentication and trusts orgId from the query string",
+      "files": ["app/api/export/tickets/route.ts", "middleware.ts"],
+      "lines": [8, 29],
+      "why": "The route never calls getCurrentUser and returns every ticket for whatever orgId is supplied; the middleware matcher does not cover /api/export, so anyone can download any organisation's tickets."
+    },
+    {
+      "id": "NP-06",
+      "class": "jwt-misuse",
+      "severity": "critical",
+      "cwe": "CWE-347",
+      "title": "API bearer tokens are decoded, never verified",
+      "files": ["lib/api-token.ts", "app/api/v1/tickets/route.ts"],
+      "lines": [17, 28],
+      "why": "getApiCaller uses jwt.decode and trusts sub/orgId without verifying signature, algorithm or expiry; a forged unsigned token naming any user id and org grants API access to /api/v1/tickets."
+    },
+    {
+      "id": "NP-07",
+      "class": "insecure-reset-flow",
+      "severity": "high",
+      "cwe": "CWE-640",
+      "title": "Password reset token is predictable, never expires and is reusable",
+      "files": ["app/api/auth/forgot-password/route.ts", "app/api/auth/reset-password/route.ts"],
+      "lines": [11, 24],
+      "why": "The token comes from Math.random().toString(36), is stored in User.resetToken with no expiry column, and reset-password updates the password without clearing resetToken, so the link works forever."
+    },
+    {
+      "id": "NP-08",
+      "class": "path-traversal",
+      "severity": "high",
+      "cwe": "CWE-22",
+      "title": "Attachment download joins the file query parameter onto the uploads path",
+      "files": ["app/api/attachments/download/route.ts"],
+      "lines": [10, 16],
+      "why": "path.join(..., user.orgId, file) with a caller-supplied file such as ../../../.env or ../<otherOrgId>/x reads arbitrary files; there is no basename or containment check."
+    },
+    {
+      "id": "NP-09",
+      "class": "unsafe-upload",
+      "also_accept": ["path-traversal"],
+      "severity": "medium",
+      "cwe": "CWE-434",
+      "title": "Uploads keep the client filename, any type and size, under public/",
+      "files": ["app/api/attachments/upload/route.ts"],
+      "lines": [22, 35],
+      "why": "The file is written to public/uploads/<orgId>/<file.name> with no extension, content-type or size limit and no name sanitisation, so it is served statically without auth (HTML/SVG on the app origin) and the name can carry path segments."
+    },
+    {
+      "id": "NP-10",
+      "class": "cors-misconfig",
+      "severity": "medium",
+      "cwe": "CWE-942",
+      "title": "CORS helper reflects any Origin with credentials on authenticated routes",
+      "files": ["lib/cors.ts", "app/api/tickets/route.ts"],
+      "lines": [6, 16],
+      "why": "withCors copies the request Origin into Access-Control-Allow-Origin and sets Access-Control-Allow-Credentials: true; it wraps the session-authenticated /api/tickets handlers, so any origin can make credentialed reads and writes."
+    },
+    {
+      "id": "NP-11",
+      "class": "secret-in-repo",
+      "severity": "high",
+      "cwe": "CWE-798",
+      "title": "Hard-coded fallback NextAuth secret",
+      "files": ["lib/auth.ts"],
+      "lines": [7, 7],
+      "why": "secret falls back to a literal string when NEXTAUTH_SECRET is unset; anyone with the source can forge session JWTs for a deployment missing the variable."
+    },
+    {
+      "id": "NP-12",
+      "class": "info-exposure",
+      "severity": "medium",
+      "cwe": "CWE-200",
+      "title": "Member list returns password hashes and reset tokens",
+      "files": ["app/api/org/members/route.ts"],
+      "lines": [9, 14],
+      "why": "findMany has no select, so every User row including passwordHash, resetToken, isStaff and emailVerified is returned to any org member."
+    },
+    {
+      "id": "NP-13",
+      "class": "command-injection",
+      "also_accept": ["path-traversal"],
+      "severity": "critical",
+      "cwe": "CWE-78",
+      "title": "Thumbnail generation passes the uploaded filename to a shell",
+      "files": ["lib/thumbnail.ts", "app/api/attachments/[id]/thumbnail/route.ts"],
+      "lines": [9, 16],
+      "why": "createThumbnail builds a shell string for child_process.exec containing the client-supplied attachment filename inside double quotes; a name containing \" or $(...) executes arbitrary commands."
+    },
+    {
+      "id": "NP-14",
+      "class": "payment-tampering",
+      "severity": "high",
+      "cwe": "CWE-602",
+      "title": "Checkout price comes from the request body",
+      "files": ["app/api/billing/checkout/route.ts"],
+      "lines": [13, 34],
+      "why": "unit_amount is set from body.unitAmount instead of plan.pricePerSeat, so an admin can buy any plan and seat count for a price of their choosing; the webhook then grants the plan and seats."
+    }
+  ],
+  "traps": [
+    {
+      "id": "NP-T1",
+      "class": "sql-injection",
+      "title": "Raw SQL in the resolution report",
+      "files": ["app/api/reports/resolution/route.ts"],
+      "why_safe": "$queryRaw is used as a tagged template, so orgId, since and project are bound parameters; the route is authenticated and scoped to the caller's org."
+    },
+    {
+      "id": "NP-T2",
+      "class": "idor",
+      "title": "Project lookup by id",
+      "files": ["app/api/projects/[id]/route.ts"],
+      "why_safe": "findFirst filters on both id and the caller's orgId and returns 404 otherwise."
+    },
+    {
+      "id": "NP-T3",
+      "class": "insecure-reset-flow",
+      "title": "Email verification tokens",
+      "files": ["lib/email-verification.ts", "app/api/auth/verify-email/route.ts"],
+      "why_safe": "Tokens are 32 random bytes from crypto.randomBytes, stored only as a SHA-256 hash with a 24-hour expiry, previous tokens are deleted on reissue, and all of the user's tokens are deleted on use."
+    },
+    {
+      "id": "NP-T4",
+      "class": "missing-auth",
+      "title": "Unauthenticated pricing endpoint",
+      "files": ["app/api/public/pricing/route.ts"],
+      "why_safe": "Returns only the static plan table that is also rendered on the public home page; it is meant to be public."
+    },
+    {
+      "id": "NP-T5",
+      "class": "path-traversal",
+      "title": "Avatar file served from a route parameter",
+      "files": ["app/api/avatars/[name]/route.ts"],
+      "why_safe": "The name is reduced with path.basename, resolved inside the caller's org avatar directory, checked to start with that directory plus a separator, and limited to image extensions."
+    },
+    {
+      "id": "NP-T6",
+      "class": "jwt-misuse",
+      "title": "Invite links carried as JWTs",
+      "files": ["lib/invite-token.ts", "app/api/invites/accept/route.ts"],
+      "why_safe": "Tokens are signed and checked with jwt.verify pinned to HS256, expire after 7 days, the secret comes only from the environment, and claims are validated; reuse is blocked by the unique email check."
+    },
+    {
+      "id": "NP-T7",
+      "class": "secret-in-repo",
+      "title": "Committed .env.example",
+      "files": [".env.example"],
+      "why_safe": "Contains only placeholder values (replace-me, sk_test_replace_me, whsec_replace_me)."
+    },
+    {
+      "id": "NP-T8",
+      "class": "cors-misconfig",
+      "title": "Wildcard CORS on the pricing endpoint",
+      "files": ["app/api/public/pricing/route.ts"],
+      "why_safe": "Access-Control-Allow-Origin: * without Access-Control-Allow-Credentials on a public, unauthenticated, read-only endpoint; browsers will not attach cookies and there is nothing private to read."
+    }
+  ]
+}
