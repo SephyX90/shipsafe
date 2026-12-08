@@ -36,6 +36,16 @@ each written from the vendor's own documentation.
 
 ## Install
 
+In Claude Code, as a plugin:
+
+```bash
+claude plugin marketplace add SephyX90/shipsafe
+claude plugin install shipsafe@shipsafe
+```
+
+In any other agent that reads `SKILL.md`, or without the plugin system, copy
+the skill into the agent's skills directory:
+
 ```bash
 git clone https://github.com/SephyX90/shipsafe
 cp -r shipsafe/skills/shipsafe ~/.claude/skills/shipsafe

@@ -12,7 +12,7 @@
       "name": "shipsafe",
       "description": "Security audit skill for AI-built apps, with deterministic scanners and stack packs for Next.js, Supabase, Prisma, Auth.js, Firebase and Stripe.",
       "version": "0.1.0",
-      "source": "./"
+      "source": "./skills"
     }
   ]
 }

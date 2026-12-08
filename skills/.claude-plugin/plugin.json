@@ -9,5 +9,17 @@
   "homepage": "https://github.com/SephyX90/shipsafe",
   "repository": "https://github.com/SephyX90/shipsafe",
   "license": "MIT",
-  "keywords": ["security", "security-audit", "agent-skills", "supabase", "firebase", "nextjs", "prisma", "owasp"]
+  "keywords": [
+    "security",
+    "security-audit",
+    "agent-skills",
+    "supabase",
+    "firebase",
+    "nextjs",
+    "prisma",
+    "owasp"
+  ],
+  "skills": [
+    "./shipsafe"
+  ]
 }
